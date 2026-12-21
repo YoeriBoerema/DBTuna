@@ -4,7 +4,7 @@
 
 ## Set up a checkout
 
-Use Node.js 22 or later, pnpm 11.25.0 and Git. VS Code 1.96 or later is the extension target. Clone the repository with a GitHub account that has access, then work from its root:
+Use Node.js 22 or later, pnpm 11.25.0 and Git. VS Code 1.101 or later is the extension target. Clone the repository with a GitHub account that has access, then work from its root:
 
 ```sh
 git clone https://github.com/YoeriBoerema/DBTuna.git

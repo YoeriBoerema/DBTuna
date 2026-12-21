@@ -4,7 +4,7 @@
 
 ## Install
 
-Use VS Code 1.96 or later. Download a `.vsix` from [Releases](https://github.com/YoeriBoerema/DBTuna/releases/latest), then run **Extensions: Install from VSIX...** in the Command Palette. Run **Developer: Reload Window** after updating if the old controls remain visible.
+Use VS Code 1.101 or later. Download a `.vsix` from [Releases](https://github.com/YoeriBoerema/DBTuna/releases/latest), then run **Extensions: Install from VSIX...** in the Command Palette. Run **Developer: Reload Window** after updating if the old controls remain visible.
 
 Run **DBTuna: Load Sample Plan** for an offline demonstration. To use the latest main-branch source before a release is published, follow the [development guide](development.md).
 

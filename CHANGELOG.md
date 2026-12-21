@@ -2,6 +2,22 @@
 
 Published downloads are available in [GitHub Releases](https://github.com/YoeriBoerema/DBTuna/releases). Version numbers in the source can be ahead of published VSIX files.
 
+## 0.8.4
+
+[Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.8.4)
+
+Security maintenance release for the database drivers, XML parser and development tooling.
+
+- Upgrade Tedious to 20.6.0 and fast-xml-parser to 5.12.1, addressing the reported SQL Server connection and XML parsing denial-of-service issues.
+- Upgrade ESLint, TypeScript ESLint and VSCE. The new packaging dependency tree removes css-what and glob entirely.
+- Resolve cross-spawn 7.1.1, minimatch 11.0.10 and semver 7.8.6 through documented, scoped overrides.
+- Refresh the frozen pnpm lockfile. The full dependency audit reports zero known vulnerabilities.
+- Require VS Code 1.101 or later, whose extension host supplies Node.js 22 for the upgraded SQL Server driver. Pin VS Code API types and the default activation test to that minimum version.
+
+Validation: 177 unit tests, eleven browser suites, TypeScript, lint, formatting, builds, isolated VS Code 1.101.0 activation, and all 15 live PostgreSQL, SQL Server and Oracle integration tests passed. The VSIX archive and bundled runtime hashes were verified.
+
+Install the attached VSIX and run **Developer: Reload Window**. Users on VS Code older than 1.101 must update VS Code first.
+
 ## 0.8.3
 
 [Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.8.3)

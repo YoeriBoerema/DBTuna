@@ -1,6 +1,10 @@
 const vscode = require("vscode");
 const assert = require("node:assert/strict");
 exports.run = async () => {
+  assert.ok(
+    Number(process.versions.node.split(".")[0]) >= 22,
+    "The extension host must supply Node.js 22 or later.",
+  );
   const ext = vscode.extensions.getExtension("dbtuna-local.dbtuna");
   assert.ok(ext);
   await ext.activate();

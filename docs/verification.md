@@ -2,6 +2,20 @@
 
 [Documentation](README.md) · [Development](development.md)
 
+## 0.8.4 dependency security verification — 21 December 2026
+
+- Frozen pnpm install and full dependency audit passed: zero known vulnerabilities.
+- Formatting, TypeScript, lint, all 177 unit tests, builds and all eleven headless Edge browser suites passed.
+- All 15 live integration tests passed against fresh disposable PostgreSQL 18.4, SQL Server 2022 and Oracle Free 23.26.3 instances. Owned containers and volumes were removed afterward.
+- The minimum supported VS Code 1.101.0 (Node.js 22) passed extension activation, registered commands, sample-panel, SQL-editor and connection-wizard smoke tests in an isolated profile.
+- Packaging verified the VSIX archive, manifest, current runtime bundle hashes and required license notices.
+
+The upgraded SQL Server driver requires Node.js 22. VS Code 1.101 is the first stable release with that extension-host runtime: [VS Code release notes](https://code.visualstudio.com/updates/v1_101). The manifest, API types and default activation test now use that minimum. Historical verification below used the older supported minimum at the time.
+
+VSCE 4 removes the previous css-what and glob dependency chains. Scoped pnpm overrides retain fixed minimatch 11.0.10 for consumers still requesting v10, cross-spawn 7.1.1 and semver 7.8.6. Existing MSAL remediation remains in place. Linting, packaging and activation checks exercise the affected consumers. Audit findings can change after release; reproduce with `pnpm install --frozen-lockfile`, `pnpm audit`, `pnpm run verify -- --databases --vscode` and `pnpm run package`.
+
+Live NTLM, verified SQL Server TLS and other database/server versions remain outside these disposable integration suites. Dependency audit success does not establish that the application is free of vulnerabilities.
+
 ## 0.8.1 security release verification — 29 October 2026
 
 All 150 unit tests, all eleven headless Edge browser suites, formatting, TypeScript, lint and builds passed. Live disposable PostgreSQL 18.4, SQL Server 2022 and Oracle Free integration suites passed. The isolated VS Code 1.96.4 host test passed, including new-connection defaults for all three engines. The refreshed dependency audit reports zero known vulnerabilities. See the [security remediation verification](security-review/RELEASE-VERIFICATION.md) for evidence, reproduction details and remaining limits.

@@ -4,6 +4,12 @@ packages:
 # DBTuna supports SQL/password and explicit NTLM, not Azure auth-code flows.
 overrides:
   "@azure/msal-node": 7.1.0
+  # Packaging tools still request minimatch 10; v11 preserves the matcher API
+  # used here and includes all reported minimatch fixes through 11.0.10.
+  "minimatch@>=7.0.0 <11.0.10": 11.0.10
+  # Keep compatible transitive fixes despite existing lockfile resolutions.
+  "cross-spawn@>=7.0.0 <7.1.1": 7.1.1
+  "semver@>=7.0.0 <7.8.6": 7.8.6
 allowBuilds:
   esbuild: false
   "@vscode/vsce-sign": false
