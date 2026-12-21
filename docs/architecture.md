@@ -79,3 +79,11 @@ Browser-safe policy constants live in `packages/plan-core/src/limits.ts`. Byte a
 See [security](security.md) for trust, data exposure and write semantics, and [verification](verification.md) for the evidence supporting the current implementation.
 
 Completed plan snapshots carry an explicit rendering identity in application.snapshotId. Batch reconciliation reuses matching snapshots without serializing their native payloads; execution availability and its reason are compared separately. Snapshot identity never grants execution authorization. Restored snapshots discard that identity and disable execution until the host sends a live plan. Replacing content must create a fresh snapshot ID.
+
+## Query results
+
+Actual collectors return canonical native plan input plus an optional bounded QueryResults payload. ExecutionManager sends canonical plan outcomes to the existing plan viewer and data previews separately to QueryResultsView, a WebviewView in a panel container. ResultCollector applies shared row/column/cell/byte budgets while SQL Server and Oracle continue draining rows for complete counters. Results are not part of canonical plan snapshots, persistence, exports or advice payloads.
+
+The editor Run Query command compiles one supported statement through ExplainCoordinator, binds it to its original connection, and invokes the same confirmed ExecutionManager run used by the plan viewer. A small host-run cache in the plan webview reconciles running/completed messages that arrive before its graph mounts; it never grants execution permission.
+
+PostgreSQL Parse/Describe collects metadata without execution. EXPLAIN ANALYZE CREATE TEMP TABLE AS executes the query once with generated internal column names, preserving duplicate display headers. A server-bounded text preview and row count are collected before the transaction commits and drops its temporary table. INSERT RETURNING uses a data-modifying CTE inside that diagnostic statement; plain INSERT uses the existing actual-plan collector.

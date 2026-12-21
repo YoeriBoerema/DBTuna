@@ -69,6 +69,9 @@ test(
           password,
           `SELECT * FROM ${table}`,
         );
+        assert.deepEqual(selectActual.results?.sets[0].columns, ["id", "name"]);
+        assert.deepEqual(selectActual.results?.sets[0].rows, [["1", "one"]]);
+        assert.equal(selectActual.results?.sets[0].rowCount, 1);
         const adapter = new SqlServerAdapter();
         assert.ok(
           adapter
@@ -121,20 +124,20 @@ test(
           },
         );
         await t.test(
-          "large result sets are discarded while actual rows and analysis remain available",
+          "large result previews are bounded while actual rows and analysis remain available",
           async () => {
             await query(
               `INSERT INTO ${table} SELECT TOP (2048) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) + 10, N'bulk' FROM sys.all_objects a CROSS JOIN sys.all_objects b`,
             );
-            const plan = adapter.parseStatements(
-              (
-                await collectActualSqlServerPlan(
-                  p,
-                  password,
-                  `SELECT * FROM ${table} ORDER BY name`,
-                )
-              ).raw,
-            )[0];
+            const result = await collectActualSqlServerPlan(
+              p,
+              password,
+              `SELECT * FROM ${table} ORDER BY name`,
+            );
+            assert.equal(result.results?.sets[0].rowCount, 2050);
+            assert.equal(result.results?.sets[0].rows.length, 1000);
+            assert.equal(result.results?.sets[0].truncated, true);
+            const plan = adapter.parseStatements(result.raw)[0];
             assert.ok(plan.nodes.some((node) => node.actuals?.rows === 2050));
             assert.doesNotThrow(() => analyzePlan(plan));
           },

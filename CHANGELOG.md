@@ -2,6 +2,25 @@
 
 Published downloads are available in [GitHub Releases](https://github.com/YoeriBoerema/DBTuna/releases). Version numbers in the source can be ahead of published VSIX files.
 
+## 0.9.0
+
+[Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.9.0)
+
+Run queries and inspect their datasets and actual execution plans together.
+
+- Add **Run Query** to SQL editor menus and the Command Palette, and a **Query Results** tab beside Terminal and Output. The editor command and the plan viewer's Run action collect results and an actual plan from one SELECT/INSERT execution.
+- Keep editor-initiated plans in a background tab in the SQL editor's group without opening a split. Completed actual plans remain available when the tab is opened.
+- Show the results table with row count and duration underneath; put Clear in the native view toolbar. Remove the additional host execution warning popup while preserving the plan viewer's inline confirmation, trust checks, original connection binding, cancellation and uncertain-write guidance.
+- Show the original database driver message when planning or execution fails, including Oracle compilation errors, instead of replacing it with a generic unsupported-query message.
+- Add **Make Active** to connection context menus and mark the active connection in Database Explorer.
+- Add VS Code controls to start, test and remove a checkout's persistent test database deployment. Automatically load sample tables for newly created deployments; startup leaves existing deployments untouched and retains recovery state after failed seeding.
+- Keep result previews session-local, bounded to 1,000 rows, 200 columns, 4,096 characters per cell and 2 MiB. Results never enter plan exports or AI requests.
+- Capture PostgreSQL results using a transaction-local temporary table under EXPLAIN ANALYZE. TEMP privilege is required; plan timings include materialization. SQL Server and Oracle drain the full result stream for runtime statistics while retaining a bounded preview.
+
+Validation: 187 unit tests, 12 browser suites, TypeScript, lint, formatting, isolated VS Code 1.101.0 activation, and PostgreSQL/SQL Server/Oracle live integration suites. Dependency audit: zero known vulnerabilities.
+
+Install the attached VSIX and run **Developer: Reload Window**. Requires VS Code 1.101 or later.
+
 ## 0.8.4
 
 [Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.8.4)

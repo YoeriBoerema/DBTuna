@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { UserFacingError } from "../../../packages/plan-core/src/errors";
 import * as vscode from "vscode";
 import type { ConnectionManager } from "../connection/connectionManager";
@@ -17,7 +18,29 @@ export class ExplainCoordinator {
   cancel() {
     this.activeBatch?.abort();
   }
-  async explain() {
+  async runQuery() {
+    const batch = await this.explain(true);
+    if (!batch || this.panels.batch?.id !== batch.id) return;
+    const item = batch.items.length === 1 ? batch.items[0] : undefined;
+    if (
+      item &&
+      (item.status === "error" ||
+        item.status === "skipped" ||
+        item.status === "cancelled")
+    )
+      throw new UserFacingError(item.error);
+
+    if (
+      batch.items.length !== 1 ||
+      batch.items[0].status !== "complete" ||
+      !batch.items[0].plan
+    )
+      throw new UserFacingError(
+        "Run Query requires one supported SELECT or INSERT. Select a single statement and try again.",
+      );
+    await this.execution.run(batch.items[0].plan.id, randomUUID(), true);
+  }
+  async explain(forExecution = false) {
     const { connections, panels, execution } = this;
     const cancel = this.cancelAll;
 
@@ -39,6 +62,10 @@ export class ExplainCoordinator {
         ? undefined
         : editor.document.getText(editor.selection),
     );
+    if (forExecution && statements.length !== 1)
+      throw new UserFacingError(
+        "Select one statement to run and collect its results and actual plan.",
+      );
     const previous = panels.batch;
     cancel();
     this.activeBatch = undefined;
@@ -56,6 +83,7 @@ export class ExplainCoordinator {
         ),
       });
     const batch = prepareBatch(statements, profile.type);
+    if (forExecution) await panels.openInBackground(editor);
     if (!batch.items.some((item) => item.status === "pending")) {
       panels.showBatch(batch);
       return batch;
@@ -63,7 +91,7 @@ export class ExplainCoordinator {
     batch.connectionLabel = profile.name;
     const abort = new AbortController();
     this.activeBatch = abort;
-    panels.open();
+    if (!forExecution) panels.open();
     panels.showBatch(batch);
     return await vscode.window.withProgress(
       {

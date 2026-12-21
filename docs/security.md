@@ -18,13 +18,13 @@ Planning is not an unconditional sandbox. PostgreSQL and database compilation ca
 
 Oracle estimates write diagnostic PLAN_TABLE rows on a dedicated connection and roll them back; submitted business SQL is not executed. See [Oracle support](oracle-support.md) for permissions.
 
-## Confirmed execution
+## Explicit execution
 
-Actual execution is an explicit, separate action. The host registers live estimates with their original profile snapshot and required setup context. SELECT and INSERT use the inline two-click Run/Are you sure? pattern followed by a modal VS Code confirmation showing the original connection, engine and SQL. The host checks workspace trust, current plan identity, SQL and unchanged connection configuration after approval and again after credential retrieval. Cancellation also requires two clicks. The original SQL remains in the query preview.
+Actual execution is an explicit, separate action. The host registers live estimates with their original profile snapshot and required setup context. The editor Run Query command authorizes execution when invoked, without an additional warning popup. The plan viewer retains its inline two-click Run/Are you sure? pattern and has no modal warning. The host checks workspace trust, current plan identity, SQL and unchanged connection configuration before and after credential retrieval. Cancellation also requires two clicks. The original SQL remains in the query preview.
 
 Requests carry IDs only. Imported data, persisted executionAvailable flags and webview-supplied identifiers cannot create a live binding. Original batch setup is host-only; SQL Server may reuse only required leading literal DECLARE statements, never earlier queries. Only one run can be pending or active, duplicate requests are blocked and no automatic retries occur.
 
-PostgreSQL actual collection uses EXPLAIN ANALYZE with buffers and commits on success. SQL Server uses STATISTICS XML and autocommit. Oracle instruments a dedicated session, fully fetches SELECT results and identifies a uniquely tagged cursor. INSERT commits after runtime-plan validation; cancellation/commit errors preserve uncertainty. Normal result rowsets are discarded. All three engines use approximately 30-second execution limits; PostgreSQL also limits lock waits to 5 seconds.
+PostgreSQL actual collection uses EXPLAIN ANALYZE with buffers and commits on success. SQL Server uses STATISTICS XML and autocommit. Oracle instruments a dedicated session, fully fetches SELECT results and identifies a uniquely tagged cursor. INSERT commits after runtime-plan validation; cancellation/commit errors preserve uncertainty. A bounded result preview is retained separately from plan data in the session-local Query Results view. All three engines use approximately 30-second execution limits; PostgreSQL also limits lock waits to 5 seconds.
 
 **INSERT changes persist. SELECT functions execute.** Driver failures, disconnections, cancellation and plan-processing errors can occur after changes commit. Error messages preserve that uncertainty. Cancellation cannot guarantee rollback or undo external effects. Inspect the database before retrying a write.
 
@@ -38,7 +38,7 @@ Files are size-checked before reading. JSON/XML and graphs are bounded and valid
 
 Object inputs have the same aggregate UTF-8 JSON byte budget as text inputs, including keys and escaping. PostgreSQL dedicated sessions allow at most 5 MiB plus 64 KiB of protocol overhead, enforced on plaintext/decrypted TLS bytes before the driver's protocol parser. Oversized declared frames close the connection before their bodies arrive. This adapter is tested against the pinned pg driver; driver upgrades must retain those protocol tests. Decoded actual response limits are checked before PostgreSQL COMMIT.
 
-Native database error messages, details, hints and causes are excluded from notifications, execution results and newly generated batch diagnostics. Only controlled application messages and mapped permission/authentication/timeout guidance are shown. Imported historical diagnostic text is omitted on restoration. This does not redact the SQL or native attributes that plans intentionally retain.
+Database driver error messages are shown verbatim for failed planning and execution, as requested by the user. These messages can include SQL or data values and may appear in notifications, execution results and batch diagnostics. Error objects, connection configuration, stacks, causes and auxiliary detail/hint fields are not serialized. Controlled guidance remains the fallback when no driver message is available. Imported historical diagnostic text is omitted on restoration. This does not redact the SQL or native attributes that plans intentionally retain.
 
 ## AI requests
 
@@ -50,17 +50,17 @@ The advice payload includes query literals, object names and native operator att
 
 Exported plans/batches can contain SQL, connection display labels and sensitive native attributes. Review files and screenshots before sharing them. No telemetry or standalone backend is implemented.
 
-| Boundary | Current limit |
-| --- | --- |
-| Selected SQL | 1 MiB |
-| Plan/import and combined batch data | 5 MiB |
-| Graph operators / edges | 1,000 / 1,000 |
-| Combined batch operators | 5,000 |
-| Query sections | 20 |
-| XML / object nesting | 512 levels each |
-| Traversed object values | 150,000 |
-| AI input / response | 512 KiB / 2 MiB |
-| AI context | 4,000 characters |
-| AI advice / model listing | 90 seconds / 15 seconds |
+| Boundary                            | Current limit           |
+| ----------------------------------- | ----------------------- |
+| Selected SQL                        | 1 MiB                   |
+| Plan/import and combined batch data | 5 MiB                   |
+| Graph operators / edges             | 1,000 / 1,000           |
+| Combined batch operators            | 5,000                   |
+| Query sections                      | 20                      |
+| XML / object nesting                | 512 levels each         |
+| Traversed object values             | 150,000                 |
+| AI input / response                 | 512 KiB / 2 MiB         |
+| AI context                          | 4,000 characters        |
+| AI advice / model listing           | 90 seconds / 15 seconds |
 
 The source of truth is [limits.ts](../packages/plan-core/src/limits.ts). See [verification](verification.md) for tested behavior and gaps.

@@ -4,7 +4,9 @@ import type { QueryPlan } from "../../../packages/plan-core/src/types";
 import { validateSql } from "./statementSelection";
 import { validateTsql, maskTsql } from "./sqlServerSelection";
 export type PreparedExecution = { sql: string; kind: "SELECT" | "INSERT" };
-export function preparePostgresExecution(plan: QueryPlan): PreparedExecution {
+export function preparePostgresExecution(
+  plan: Pick<QueryPlan, "query">,
+): PreparedExecution {
   if (!plan.query?.trim())
     throw new UserFacingError("Run Explain on a live query first.");
 

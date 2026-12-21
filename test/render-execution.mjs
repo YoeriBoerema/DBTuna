@@ -291,6 +291,52 @@ try {
     throw Error("Runtime toolbar clipped the plan footer");
   await screenshot(page, { path: "media/actual-plan.png" });
   if (errors.length) throw Error(errors.join("\n"));
+  const hostPlan = { ...estimated, id: "host-executed" };
+  await page.evaluate(
+    ({ plan, actual }) => {
+      window.postMessage(
+        {
+          type: "BATCH_LOADED",
+          payload: {
+            kind: "dbtuna-batch",
+            schemaVersion: "1.0",
+            id: "host-run",
+            items: [{ index: 1, sql: plan.query, status: "complete", plan }],
+          },
+        },
+        "*",
+      );
+      window.postMessage(
+        {
+          type: "EXECUTION_RESULT",
+          planId: plan.id,
+          requestId: "host-request",
+          status: "running",
+          hostInitiated: true,
+        },
+        "*",
+      );
+      window.postMessage(
+        {
+          type: "EXECUTION_RESULT",
+          planId: plan.id,
+          requestId: "host-request",
+          status: "complete",
+          actualPlan: actual,
+          elapsedMs: 25,
+        },
+        "*",
+      );
+    },
+    { plan: hostPlan, actual },
+  );
+  await expectBadge(first, "Verified");
+  await page.waitForFunction(
+    () =>
+      document.querySelector(
+        '.query-section [role="tab"][aria-selected="true"]',
+      )?.textContent === "Actual",
+  );
   const freshBatch = {
     ...batch,
     id: "fresh-explain",

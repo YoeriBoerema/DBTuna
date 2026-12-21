@@ -7,6 +7,7 @@ import type { PlanBatch } from "../../../packages/plan-core/src/batch";
 import {
   webviewMessageSchema,
   type ExtensionToWebview,
+  type ExecutionResult,
   type WebviewToExtension,
 } from "./messages";
 export class PanelManager implements vscode.Disposable {
@@ -14,6 +15,11 @@ export class PanelManager implements vscode.Disposable {
   private ready = false;
   private doomActive = false;
   private state?: ExtensionToWebview;
+  private executions = new Map<
+    string,
+    { start: ExecutionResult; latest: ExecutionResult }
+  >();
+  private needsExecutionReplay = false;
   plan?: QueryPlan;
   batch?: PlanBatch;
   get isOpen() {
@@ -29,16 +35,16 @@ export class PanelManager implements vscode.Disposable {
     private cancel: () => void = () => {},
     private assist: (message: WebviewToExtension) => void = () => {},
   ) {}
-  open() {
+  open(viewColumn: vscode.ViewColumn = vscode.ViewColumn.Beside) {
     if (this.panel) {
-      this.panel.reveal(vscode.ViewColumn.Beside, true);
+      this.panel.reveal(viewColumn, true);
       return;
     }
     const root = vscode.Uri.joinPath(this.context.extensionUri, "dist");
     const panel = vscode.window.createWebviewPanel(
       "dbtuna.plan",
       "DBTuna · Execution plan",
-      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { viewColumn, preserveFocus: true },
       {
         enableScripts: true,
         localResourceRoots: [root],
@@ -53,10 +59,43 @@ export class PanelManager implements vscode.Disposable {
       this.panel = undefined;
       this.ready = false;
       this.doomActive = false;
+      this.executions.clear();
+      this.needsExecutionReplay = false;
+    });
+    panel.onDidChangeViewState((event) => {
+      if (
+        event.webviewPanel.visible &&
+        this.ready &&
+        this.needsExecutionReplay &&
+        !this.doomActive
+      )
+        this.replayExecutions();
     });
     panel.webview.onDidReceiveMessage((message: unknown) =>
       this.receiveMessage(panel, message),
     );
+  }
+  async openInBackground(editor: vscode.TextEditor) {
+    const column = editor.viewColumn ?? vscode.ViewColumn.Active;
+    const selections = [...editor.selections];
+    this.open(column);
+    if (!editor.document.isClosed) {
+      const restored = await vscode.window.showTextDocument(editor.document, {
+        viewColumn: column,
+        preserveFocus: false,
+        preview: false,
+      });
+      restored.selections = selections;
+    }
+  }
+  private replayExecutions() {
+    for (const [planId, execution] of this.executions) {
+      if (!this.findPlan(planId)) continue;
+      void this.panel?.webview.postMessage(execution.start);
+      if (execution.latest !== execution.start)
+        void this.panel?.webview.postMessage(execution.latest);
+    }
+    this.needsExecutionReplay = false;
   }
   private receiveMessage(panel: vscode.WebviewPanel, input: unknown) {
     const parsed = webviewMessageSchema.safeParse(input);
@@ -77,6 +116,7 @@ export class PanelManager implements vscode.Disposable {
       case "WEBVIEW_READY":
         this.ready = true;
         if (this.state) void panel.webview.postMessage(this.state);
+        this.replayExecutions();
         break;
       case "AI_SETTINGS":
         void vscode.commands.executeCommand("dbtuna.aiAssistance");
@@ -140,6 +180,8 @@ export class PanelManager implements vscode.Disposable {
     panel.reveal(vscode.ViewColumn.Beside, false);
   }
   private disableExecution() {
+    this.executions.clear();
+    this.needsExecutionReplay = false;
     const disableRun = (plan: QueryPlan) => {
       plan.application.snapshotId = crypto.randomUUID();
       plan.application.executionAvailable = false;
@@ -169,6 +211,22 @@ export class PanelManager implements vscode.Disposable {
       this.state = { type: "PLAN_LOADED", payload: this.plan };
   }
   post(message: ExtensionToWebview) {
+    if (
+      message.type === "EXECUTION_RESULT" &&
+      this.findPlan(message.planId) &&
+      !this.doomActive
+    ) {
+      if (message.status === "running") {
+        // Rehydration updates display state only; it cannot authorize execution.
+        const start = { ...message, hostInitiated: true };
+        this.executions.set(message.planId, { start, latest: start });
+      } else {
+        const execution = this.executions.get(message.planId);
+        if (execution?.start.requestId === message.requestId)
+          execution.latest = message;
+      }
+      if (!this.panel?.visible) this.needsExecutionReplay = true;
+    }
     if (this.ready && !this.doomActive)
       void this.panel?.webview.postMessage(message);
   }
@@ -179,12 +237,20 @@ export class PanelManager implements vscode.Disposable {
     this.post(message);
   }
   show(plan: QueryPlan) {
+    this.executions.clear();
+    this.needsExecutionReplay = false;
     this.batch = undefined;
     this.plan = snapshotPlan(plan);
     this.open();
     this.send({ type: "PLAN_LOADED", payload: this.plan });
   }
   showBatch(batch: PlanBatch) {
+    if (this.batch?.id !== batch.id) this.executions.clear();
+    const ids = new Set(
+      batch.items.flatMap((item) => (item.plan ? [item.plan.id] : [])),
+    );
+    for (const id of this.executions.keys())
+      if (!ids.has(id)) this.executions.delete(id);
     this.plan = undefined;
     this.batch = batch;
     this.send({ type: "BATCH_LOADED", payload: batch });

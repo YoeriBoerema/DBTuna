@@ -20,7 +20,8 @@ export class DatabaseExplorer
   private requests = new Set<AbortController>();
   private generation = 0;
   constructor(
-    private connections: Pick<ConnectionManager, "profiles" | "password">,
+    private connections: Pick<ConnectionManager, "profiles" | "password"> &
+      Partial<Pick<ConnectionManager, "activeProfile">>,
     private load: typeof readMetadata = readMetadata,
   ) {}
   refresh() {
@@ -50,7 +51,12 @@ export class DatabaseExplorer
         command: "dbtuna.addConnection",
         title: "Add connection",
       };
-    item.description = node.detail;
+    const active =
+      node.kind === "schemas" &&
+      node.profile?.id === this.connections.activeProfile?.()?.id;
+    item.description = active
+      ? [node.detail, "Active"].filter(Boolean).join(" · ")
+      : node.detail;
     item.tooltip = node.detail ? `${node.label}\n${node.detail}` : node.label;
     item.iconPath = new vscode.ThemeIcon(
       node.leaf

@@ -2,7 +2,7 @@
   "name": "dbtuna",
   "displayName": "DBTuna",
   "description": "Inspect PostgreSQL, SQL Server and Oracle execution plans beside your SQL.",
-  "version": "0.8.4",
+  "version": "0.9.0",
   "packageManager": "pnpm@11.25.0",
   "publisher": "dbtuna-local",
   "license": "SEE LICENSE IN LICENSE",
@@ -24,7 +24,8 @@
   "activationEvents": [
     "onStartupFinished",
     "onView:dbtuna.databaseExplorer",
-    "onCommand:dbtuna.doom"
+    "onCommand:dbtuna.doom",
+    "onView:dbtuna.queryResults"
   ],
   "workspaces": [
     "packages/*"
@@ -139,6 +140,39 @@
       {
         "command": "dbtuna.removeConnection",
         "title": "Remove Connection"
+      },
+      {
+        "command": "dbtuna.runQuery",
+        "title": "DBTuna: Run Query",
+        "icon": "$(play)"
+      },
+      {
+        "command": "dbtuna.makeActiveConnection",
+        "title": "Make Active"
+      },
+      {
+        "command": "dbtuna.startTestDatabases",
+        "title": "Start Test Databases",
+        "category": "DBTuna",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "dbtuna.runTestDatabases",
+        "title": "Run Tests on Test Databases",
+        "category": "DBTuna",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "dbtuna.stopTestDatabases",
+        "title": "Stop and Remove Test Databases",
+        "category": "DBTuna",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "dbtuna.clearQueryResults",
+        "title": "Clear Query Results",
+        "category": "DBTuna",
+        "icon": "$(clear-all)"
       }
     ],
     "menus": {
@@ -152,11 +186,21 @@
           "submenu": "dbtuna.aiMenu",
           "group": "navigation",
           "when": "editorLangId =~ /^(sql|pgsql|postgres|postgresql)$/ || resourceExtname == .sql"
+        },
+        {
+          "command": "dbtuna.runQuery",
+          "when": "editorLangId =~ /^(sql|pgsql|postgres|postgresql)$/ || resourceExtname == .sql",
+          "group": "navigation"
         }
       ],
       "editor/title": [
         {
           "command": "dbtuna.explainQuery",
+          "when": "editorLangId =~ /^(sql|pgsql|postgres|postgresql)$/ || resourceExtname == .sql",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.runQuery",
           "when": "editorLangId =~ /^(sql|pgsql|postgres|postgresql)$/ || resourceExtname == .sql",
           "group": "navigation"
         }
@@ -185,6 +229,16 @@
           "command": "dbtuna.addConnection",
           "when": "view == dbtuna.databaseExplorer",
           "group": "navigation"
+        },
+        {
+          "submenu": "dbtuna.testDatabases",
+          "when": "view == dbtuna.databaseExplorer",
+          "group": "navigation@10"
+        },
+        {
+          "command": "dbtuna.clearQueryResults",
+          "when": "view == dbtuna.queryResults",
+          "group": "navigation"
         }
       ],
       "view/item/context": [
@@ -207,6 +261,11 @@
           "command": "dbtuna.removeConnection",
           "when": "view == dbtuna.databaseExplorer && viewItem == dbtuna.database",
           "group": "connection@3"
+        },
+        {
+          "command": "dbtuna.makeActiveConnection",
+          "when": "view == dbtuna.databaseExplorer && viewItem == dbtuna.database",
+          "group": "connection@0"
         }
       ],
       "commandPalette": [
@@ -225,6 +284,24 @@
         {
           "command": "dbtuna.removeConnection",
           "when": "false"
+        },
+        {
+          "command": "dbtuna.makeActiveConnection",
+          "when": "false"
+        }
+      ],
+      "dbtuna.testDatabases": [
+        {
+          "command": "dbtuna.startTestDatabases",
+          "group": "databases@0"
+        },
+        {
+          "command": "dbtuna.runTestDatabases",
+          "group": "databases@1"
+        },
+        {
+          "command": "dbtuna.stopTestDatabases",
+          "group": "databases@2"
         }
       ]
     },
@@ -232,6 +309,11 @@
       {
         "id": "dbtuna.aiMenu",
         "label": "DBTuna: AI Assistance"
+      },
+      {
+        "id": "dbtuna.testDatabases",
+        "label": "Test Databases",
+        "icon": "$(beaker)"
       }
     ],
     "views": {
@@ -241,6 +323,13 @@
           "name": "DBTuna Database Explorer",
           "contextualTitle": "DBTuna"
         }
+      ],
+      "dbtuna-query-results": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults",
+          "name": "Query Results"
+        }
       ]
     },
     "viewsWelcome": [
@@ -248,7 +337,16 @@
         "view": "dbtuna.databaseExplorer",
         "contents": "Browse schemas, tables, columns, keys and indexes. Only objects visible to your database account are shown. Use Refresh to reload metadata."
       }
-    ]
+    ],
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "dbtuna-query-results",
+          "title": "Query Results",
+          "icon": "media/icon.svg"
+        }
+      ]
+    }
   },
   "capabilities": {
     "untrustedWorkspaces": {

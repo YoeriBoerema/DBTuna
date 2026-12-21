@@ -102,6 +102,22 @@ test("Explorer actions resolve current profiles, test the selected engine, edit 
   }
   assert.deepEqual(calls, ["0", "1", "2"]);
   assert.equal(settings.get("activeConnection"), "0");
+  const savedSecrets = [...secrets];
+  await manager.makeActive({
+    kind: "schemas",
+    profile: { id: "2", host: "ignored override" },
+  });
+  assert.equal(settings.get("activeConnection"), "2");
+  assert.equal(manager.activeProfile()?.id, "2");
+  assert.equal((await manager.active())?.id, "2");
+  assert.equal(manager.activeProfile()?.host, "localhost");
+  assert.deepEqual([...secrets], savedSecrets);
+  assert.equal(calls.length, 3);
+  await assert.rejects(
+    () => manager.makeActive({ kind: "schemas", profile: { id: "missing" } }),
+    /no longer available/,
+  );
+  assert.equal(settings.get("activeConnection"), "2");
   assert.throws(() =>
     manager.fromExplorer({ kind: "tables", profile: profiles[0] }),
   );

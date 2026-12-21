@@ -1,3 +1,7 @@
+import type {
+  QueryResults,
+  QueryResultsEvent,
+} from "../../../packages/plan-core/src/queryResults";
 import type { QueryPlan } from "../../../packages/plan-core/src/types";
 import { validate } from "../../../packages/plan-core/src/schema";
 import { sameConnection, type Profile } from "../connection/profile";
@@ -10,8 +14,9 @@ import {
   safeErrorMessage,
 } from "../../../packages/plan-core/src/errors";
 type ExecutionPlatform = {
+  results?: (event: QueryResultsEvent) => void;
   trusted: () => boolean;
-  confirm: (details: {
+  confirm?: (details: {
     profile: Profile;
     sql: string;
     kind: "SELECT" | "INSERT";
@@ -23,7 +28,7 @@ type ActualCollector = (
   password: string | undefined,
   sql: string,
   signal: AbortSignal,
-) => Promise<{ raw: unknown; version?: string }>;
+) => Promise<{ raw: unknown; version?: string; results?: QueryResults }>;
 type ExecutionBinding = {
   plan: QueryPlan;
   profile: Profile;
@@ -152,7 +157,7 @@ export class ExecutionManager {
     validate(actual);
     return actual;
   }
-  async run(planId: string, requestId: string) {
+  async run(planId: string, requestId: string, hostInitiated = false) {
     if (this.seenRequests.has(requestId)) return;
     this.seenRequests.add(requestId);
     if (this.active) {
@@ -168,8 +173,12 @@ export class ExecutionManager {
     const abort = new AbortController();
     this.active = { id: requestId, abort };
     let started = false;
-    const notify = (change: ExecutionOutcome) =>
+    let connectionLabel: string | undefined;
+    const notify = (change: ExecutionOutcome) => {
       this.notify({ type: "EXECUTION_RESULT", planId, requestId, ...change });
+      if (change.status !== "complete")
+        this.platform.results?.({ requestId, connectionLabel, ...change });
+    };
     try {
       this.requireTrust();
       const binding = this.requireBinding(planId);
@@ -177,18 +186,23 @@ export class ExecutionManager {
         binding,
         "The connection changed. Run Explain again before executing.",
       );
+      connectionLabel = profile.name;
       const query = executionQuery(binding.plan, binding.batchSql);
       if (
+        this.platform.confirm &&
         !(await this.platform.confirm({ profile: { ...profile }, ...query }))
       ) {
         notify({ status: "cancelled", error: "Execution was not approved." });
         return;
       }
-      // Both user confirmation and secret retrieval can outlive the displayed plan.
+      // Revalidate the live binding before and after asynchronous credential retrieval.
       this.assertStillAuthorized(planId, binding, query, abort.signal);
       const password = await this.connections.password(profile);
       this.assertStillAuthorized(planId, binding, query, abort.signal);
-      notify({ status: "running" });
+      notify({
+        status: "running",
+        ...(hostInitiated ? { hostInitiated: true } : {}),
+      });
       const start = Date.now();
       started = true;
       const result = await this.collect(
@@ -211,6 +225,13 @@ export class ExecutionManager {
       );
       this.actuals.set(planId, actual);
       notify({ status: "complete", actualPlan: actual, elapsedMs });
+      this.platform.results?.({
+        requestId,
+        connectionLabel,
+        status: "complete",
+        elapsedMs,
+        results: result.results ?? { sets: [] },
+      });
     } catch (error) {
       notify({
         status: abort.signal.aborted ? "cancelled" : "error",

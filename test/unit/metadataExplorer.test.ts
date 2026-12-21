@@ -54,7 +54,11 @@ test("explorer loads lazily, caches folders and discards cancelled stale metadat
   let signal: AbortSignal | undefined;
   let resolve: ((entries: MetadataEntry[]) => void) | undefined;
   const explorer = new DatabaseExplorer(
-    { profiles: () => [profile], password: async () => "secret" },
+    {
+      profiles: () => [profile],
+      password: async () => "secret",
+      activeProfile: () => profile,
+    },
     async (_p, _password, _kind, _scope, requestSignal) => {
       calls++;
       signal = requestSignal;
@@ -67,6 +71,10 @@ test("explorer loads lazily, caches folders and discards cancelled stale metadat
     const roots = await explorer.getChildren();
     assert.equal(calls, 0);
     assert.equal(roots[0].label, "Test connection");
+    assert.equal(
+      explorer.getTreeItem(roots[0]).description,
+      "postgresql · test · Active",
+    );
     assert.equal(
       explorer.getTreeItem(roots[0]).contextValue,
       "dbtuna.database",

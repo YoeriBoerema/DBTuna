@@ -2,7 +2,7 @@
 
 Explore PostgreSQL, SQL Server and Oracle execution plans beside your SQL in VS Code.
 
-Inspect estimated plans, collect actual plans after confirmation, and get optional AI optimization advice for the selected operator.
+Inspect estimated plans, collect actual plans through an explicit Run action, and get optional AI optimization advice for the selected operator.
 
 [Get a release](https://github.com/YoeriBoerema/DBTuna/releases/latest) · [Quick start](docs/getting-started.md) · [Documentation](docs/README.md) · [Development](docs/development.md) · [Changes](CHANGELOG.md)
 
@@ -14,7 +14,8 @@ Inspect estimated plans, collect actual plans after confirmation, and get option
 | --- | --- |
 | Estimated plans | Explain selected SQL, or the whole file when nothing is selected. |
 | Multiple queries | Inspect each returned statement in its own numbered section, with independent selection and errors. |
-| Actual plans | Run an eligible SELECT or INSERT after confirmation, then switch between Estimated and Actual. |
+| Query results | Run one selected SELECT/INSERT from the SQL editor, see its actual plan and inspect a bounded dataset in the bottom Query Results tab. Plan-viewer runs also populate this tab. |
+| Actual plans | Run an eligible SELECT or INSERT explicitly, then switch between Estimated and Actual. |
 | Operator details | Inspect rows, costs, timings and native attributes. Cost tooltips appear after 0.5 seconds. |
 | Two graph views | Choose compact horizontal or top-down cards, with pan, zoom and operator navigation. |
 | Offline inspection | Import PostgreSQL JSON, SQL Server Showplan XML, Oracle native JSON/DBMS_XPLAN text or DBTuna JSON through the Command Palette. |
@@ -82,7 +83,7 @@ Third-party components retain their own licenses. Previously released MIT versio
 
 Open **Explorer** in VS Code and expand **DBTuna Database Explorer**. Expand a saved connection to browse schemas and tables, then expand a table for columns, primary keys, foreign keys, unique constraints and indexes. Hover over an item for its native type or definition. Use the view’s **Add Connection** and **Refresh Database Explorer** actions to manage connections and reload metadata. Refresh also cancels outstanding metadata reads.
 
-Right-click a saved connection to **Modify Connection**, **Test Connection**, or **Remove Connection**. Removal asks for confirmation and deletes its stored password.
+Right-click a saved connection to **Make Active**, **Modify Connection**, **Test Connection**, or **Remove Connection**. The active connection is marked **Active** and is used by new Explain and Run Query commands. Removal asks for confirmation and deletes its stored password.
 
 Folders load on demand and cache results in memory until refresh, connection changes or extension restart. Browsing reads database catalogs only and requires a trusted workspace. Database permissions limit what is visible; an empty folder does not prove an object is absent. Connections remain scoped to their configured database or Oracle service/PDB.
 

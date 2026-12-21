@@ -1,3 +1,8 @@
+import { preparePostgresExecution } from "../sql/executionPreparation";
+import {
+  describePostgresQuery,
+  collectPostgresRowsAndPlan,
+} from "./postgresResults";
 import { UserFacingError } from "../../../packages/plan-core/src/errors";
 import { DATABASE_TIMEOUTS } from "../../../packages/plan-core/src/limits";
 import { Client, ClientConfig } from "pg";
@@ -106,16 +111,29 @@ export async function collectActualPlan(
           `SET LOCAL lock_timeout = '${DATABASE_TIMEOUTS.lockMs}ms'`,
         );
         const version = await client.query("SHOW server_version");
-        const result = await client.query(
-          "EXPLAIN (ANALYZE TRUE, BUFFERS TRUE, FORMAT JSON, VERBOSE TRUE, COSTS TRUE) " +
-            query,
-        );
-        const raw = bounded(result.rows[0]["QUERY PLAN"]);
+        const fields = await describePostgresQuery(client, query);
+        const { kind } = preparePostgresExecution({ query });
+        const collected =
+          fields.length || kind === "SELECT"
+            ? await collectPostgresRowsAndPlan(client, query, fields, kind)
+            : {
+                raw: bounded(
+                  (
+                    await client.query(
+                      "EXPLAIN (ANALYZE TRUE, BUFFERS TRUE, FORMAT JSON, VERBOSE TRUE, COSTS TRUE) " +
+                        query,
+                    )
+                  ).rows[0]["QUERY PLAN"],
+                ),
+                results: { sets: [] },
+              };
+        const { raw, results } = collected;
         if (signal?.aborted)
           throw new UserFacingError("Execution cancelled before commit.");
         await client.query("COMMIT");
         return {
           raw,
+          results,
           version: String(version.rows[0].server_version),
         };
       } catch (error) {

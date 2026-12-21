@@ -60,13 +60,16 @@ The VS Code test runner can obtain a compatible executable, or `VSCODE_EXECUTABL
 
 ## Keep all test databases running
 
+In VS Code, use **DBTuna: Start Test Databases**, **DBTuna: Run Tests on Test Databases**, or **DBTuna: Stop and Remove Test Databases** from the Command Palette. The Database Explorer toolbar also has a **Test Databases** menu (beaker icon). These commands use the open DBTuna checkout, or ask you to select one, and share the CLI’s `work/test-databases.json` state. Docker Desktop must be running. Startup and removal use VS Code’s Node runtime without requiring npm or pnpm on PATH; startup seeding and integration tests require the checkout’s installed dependencies. Status appears in the **DBTuna Test Databases** Output channel. The removal command confirms before deleting the managed test data. The lifecycle scripts retain ownership and recovery state if interrupted; use Stop and Remove Test Databases to recover before starting a fresh deployment.
+
+
 From the repository root with Docker Desktop running:
 
 ```sh
 npm run test:databases:up
 ```
 
-This creates fresh PostgreSQL, SQL Server and Oracle containers, waits for readiness, and prepares their isolated test databases and Oracle grants. It leaves all three running. Ports are bound to `127.0.0.1`: PostgreSQL **55439**, SQL Server **55440**, Oracle **55441**. The first deployment may download several gigabytes. Each container has a 3 GB memory limit, so allow capacity for all three (up to 9 GB total), unlike the sequential disposable runner. SQL Server uses its Developer testing license with `ACCEPT_EULA=Y`.
+This creates fresh PostgreSQL, SQL Server and Oracle containers, waits for readiness, and prepares their isolated test databases and Oracle grants. It automatically seeds the fresh databases with 10 sample tables and 1,520 rows per engine, then leaves all three running. Ports are bound to `127.0.0.1`: PostgreSQL **55439**, SQL Server **55440**, Oracle **55441**. The first deployment may download several gigabytes. Each container has a 3 GB memory limit, so allow capacity for all three (up to 9 GB total), unlike the sequential disposable runner. SQL Server uses its Developer testing license with `ACCEPT_EULA=Y`.
 
 Run integration tests against this deployment:
 
@@ -122,7 +125,7 @@ For a manually provisioned disposable PostgreSQL database, `npm run test:postgre
 
 ### Shared metadata sample
 
-After `npm run test:databases:up`, run `npm run test:databases:seed` to populate all three managed databases with the same deterministic metadata catalog. Refresh the DBTuna Database Explorer and expand `dbtuna_sample` (`DBTUNA_SAMPLE` on Oracle). Use your existing test connection; Oracle grants access to the sample objects to `dbtuna_integration`.
+Fresh `npm run test:databases:up` deployments automatically populate all three managed databases with the same deterministic metadata catalog. For an older empty deployment or a failed initial seed, run `npm run test:databases:seed` explicitly. Repeating startup never reseeds an existing deployment. If initial seeding fails, the running containers and ownership state are retained for recovery. Refresh the DBTuna Database Explorer and expand `dbtuna_sample` (`DBTUNA_SAMPLE` on Oracle). Use your existing test connection; Oracle grants access to the sample objects to `dbtuna_integration`.
 
 | Table                  | Rows |
 | ---------------------- | ---: |

@@ -175,7 +175,7 @@ test("SELECT and INSERT require fresh host approval on each new run", async () =
   }
 });
 
-test("native error contents never reach mapped diagnostics, results or exported batches", async () => {
+test("database messages are preserved while unrelated internal errors and imported diagnostics remain hidden", async () => {
   const sentinel = "PRIVATE_DATABASE_VALUE_7429";
   for (const code of [
     "42601",
@@ -190,7 +190,7 @@ test("native error contents never reach mapped diagnostics, results or exported 
       detail: sentinel,
       hint: sentinel,
     });
-    assert.equal(databaseError(error).message.includes(sentinel), false);
+    assert.equal(databaseError(error).message, sentinel);
     assert.equal(safeErrorMessage(error, "Fallback"), "Fallback");
   }
   for (const fields of [
@@ -203,7 +203,7 @@ test("native error contents never reach mapped diagnostics, results or exported 
       databaseError(Object.assign(Error(sentinel), fields)).message.includes(
         sentinel,
       ),
-      false,
+      true,
     );
   const controlled = new UserFacingError("Select exactly one statement.");
   assert.equal(databaseError(controlled), controlled);
@@ -237,6 +237,35 @@ test("native error contents never reach mapped diagnostics, results or exported 
     () => {},
   );
   assert.equal(JSON.stringify(batch).includes(sentinel), false);
+  const nativeMessage = "ORA-00902: invalid datatype\nOriginal diagnostic";
+  const nativeManager = new ExecutionManager(
+    { profiles: () => [initial], password: async () => "mock" },
+    (message) => messages.push(message),
+    () => true,
+    { trusted: () => true, exportPlan: async () => {} },
+    async () => {
+      throw databaseError(Error(nativeMessage));
+    },
+  );
+  nativeManager.register(p, initial);
+  await nativeManager.run(p.id, "native-error");
+  assert.ok(
+    messages.some(
+      (message) =>
+        message.type === "EXECUTION_RESULT" &&
+        message.status === "error" &&
+        message.error.startsWith(nativeMessage),
+    ),
+  );
+  const failedBatch = await explainBatch(
+    prepareBatch(["SELECT 1"]),
+    async () => {
+      throw databaseError(Error(nativeMessage));
+    },
+    new AbortController().signal,
+    () => {},
+  );
+  assert.equal(failedBatch.items[0].error, nativeMessage);
   batch.items[0].error = sentinel;
   assert.equal(JSON.stringify(restoreBatch(batch)).includes(sentinel), false);
 });

@@ -400,3 +400,156 @@ test("SQL Server run uses host-bound declarations without adding setup SQL to th
   assert.equal(JSON.stringify(estimated).includes("DECLARE"), false);
   assert.equal(JSON.stringify(result).includes("DECLARE"), false);
 });
+
+test("editor and plan-viewer runs publish datasets separately from plan messages and execute once per request", async () => {
+  const profile: Profile = {
+    id: "results",
+    name: "Selected connection",
+    type: "postgresql",
+    host: "localhost",
+    port: 55439,
+    database: "test",
+    user: "test",
+    ssl: "disable",
+  };
+  const messages: ExtensionToWebview[] = [];
+  const events: import("../../packages/plan-core/src/queryResults").QueryResultsEvent[] =
+    [];
+  const dataset = {
+    sets: [
+      {
+        columns: ["value"],
+        rows: [["private cell"]],
+        rowCount: 1,
+        truncated: false,
+      },
+    ],
+  };
+  let executions = 0;
+  const manager = new ExecutionManager(
+    { profiles: () => [profile], password: async () => "secret" },
+    (message) => messages.push(message),
+    () => true,
+    {
+      trusted: () => true,
+      confirm: async () => true,
+      exportPlan: async () => {},
+      results: (event) => events.push(event),
+    },
+    async () => {
+      executions++;
+      return {
+        raw: [
+          {
+            Plan: {
+              "Node Type": "Result",
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Actual Total Time": 0.1,
+            },
+          },
+        ],
+        results: dataset,
+      };
+    },
+  );
+  const plan = pg();
+  manager.register(plan, profile);
+  await manager.run(plan.id, "editor", true);
+  await manager.run(plan.id, "editor", true);
+  assert.equal(executions, 1);
+  assert.ok(
+    messages.some(
+      (message) =>
+        message.type === "EXECUTION_RESULT" &&
+        message.status === "running" &&
+        message.hostInitiated,
+    ),
+  );
+  assert.deepEqual(events.at(-1), {
+    requestId: "editor",
+    connectionLabel: profile.name,
+    status: "complete",
+    elapsedMs:
+      events.at(-1)?.status === "complete"
+        ? (
+            events.at(-1) as Extract<
+              (typeof events)[number],
+              { status: "complete" }
+            >
+          ).elapsedMs
+        : -1,
+    results: dataset,
+  });
+  assert.equal(JSON.stringify(messages).includes("private cell"), false);
+  await manager.run(plan.id, "viewer");
+  assert.equal(executions, 2);
+  const last = events.at(-1);
+  assert.ok(last?.status === "complete");
+  assert.deepEqual(last.results, dataset);
+  manager.dispose();
+});
+
+test("explicit runs execute without a confirmation callback and still reject connection changes during credential retrieval", async () => {
+  let profile: Profile = {
+    id: "direct",
+    name: "Direct",
+    type: "postgresql",
+    host: "localhost",
+    port: 55439,
+    database: "test",
+    user: "test",
+    ssl: "disable",
+  };
+  let changeDuringPassword = false,
+    executions = 0;
+  const messages: ExtensionToWebview[] = [];
+  const manager = new ExecutionManager(
+    {
+      profiles: () => [profile],
+      password: async () => {
+        if (changeDuringPassword) profile = { ...profile, host: "changed" };
+        return "secret";
+      },
+    },
+    (message) => messages.push(message),
+    () => true,
+    { trusted: () => true, exportPlan: async () => {} },
+    async () => {
+      executions++;
+      return {
+        raw: [
+          {
+            Plan: {
+              "Node Type": "Result",
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Actual Total Time": 0.1,
+            },
+          },
+        ],
+      };
+    },
+  );
+  const plan = pg();
+  manager.register(plan, profile);
+  await manager.run(plan.id, "editor-direct", true);
+  await manager.run(plan.id, "viewer-direct");
+  assert.equal(executions, 2);
+  assert.equal(
+    messages.filter(
+      (message) =>
+        message.type === "EXECUTION_RESULT" && message.status === "complete",
+    ).length,
+    2,
+  );
+  changeDuringPassword = true;
+  await manager.run(plan.id, "changed-direct", true);
+  assert.equal(executions, 2);
+  const rejected = messages.at(-1);
+  assert.ok(
+    rejected?.type === "EXECUTION_RESULT" && rejected.status === "error",
+  );
+  assert.match(rejected.error, /connection changed/);
+  manager.dispose();
+});

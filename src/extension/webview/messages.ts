@@ -56,7 +56,13 @@ export const webviewMessageSchema = z.discriminatedUnion("type", [
 export type WebviewToExtension = z.infer<typeof webviewMessageSchema>;
 export type AiRequest = Extract<WebviewToExtension, { type: "AI_ANALYZE" }>;
 export type ExecutionOutcome =
-  | { status: "running"; actualPlan?: never; elapsedMs?: never; error?: never }
+  | {
+      status: "running";
+      hostInitiated?: boolean;
+      actualPlan?: never;
+      elapsedMs?: never;
+      error?: never;
+    }
   | {
       status: "complete";
       actualPlan: QueryPlan;

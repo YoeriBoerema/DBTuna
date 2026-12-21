@@ -43,6 +43,55 @@ test(
     const table = "DBTUNA_" + randomBytes(6).toString("hex").toUpperCase();
     await verifyMetadata(profile, password, (sql) => connection.execute(sql));
     const adapter = new OracleAdapter();
+    // The reported multi-join query is valid with Oracle text-cast types.
+    // CTE fixtures keep this independent of user tables and sample deployments.
+    const joined = `WITH
+      "CUSTOMERS" AS (SELECT 1 "CUSTOMER_ID" FROM dual),
+      "CUSTOMERS_HISTORY" AS (SELECT 1 "CUSTOMER_ID", 2 "CUSTOMERHIS_ID" FROM dual),
+      "ORDERS" AS (SELECT 1 "CUSTOMER_ID", 3 "PRODUCT_ID" FROM dual),
+      "PRODUCTS" AS (SELECT 3 "PRODUCT_ID" FROM dual)
+      SELECT * FROM "CUSTOMERS" c
+      INNER JOIN "CUSTOMERS_HISTORY" ch
+        ON cast(c."CUSTOMER_ID" as text) = cast(ch."CUSTOMER_ID" as text)
+        AND ch."CUSTOMERHIS_ID" IS NOT NULL AND c."CUSTOMER_ID" IS NOT NULL
+      INNER JOIN "ORDERS" o ON o."CUSTOMER_ID" = c."CUSTOMER_ID"
+      INNER JOIN "PRODUCTS" p ON p."PRODUCT_ID" = o."PRODUCT_ID"`;
+    await assert.rejects(
+      collectOraclePlan(profile, password, joined, false),
+      /ORA-00902/,
+    );
+    const oracleJoin = joined.replaceAll("as text", "as VARCHAR2(100)");
+    const joinEstimate = await collectOraclePlan(
+      profile,
+      password,
+      oracleJoin,
+      false,
+    );
+    assert.equal(adapter.parse(joinEstimate.raw).database.engine, "oracle");
+    const joinResult = await collectOraclePlan(
+      profile,
+      password,
+      oracleJoin,
+      true,
+    );
+    assert.deepEqual(
+      joinResult.results?.sets[0].columns.map((name) =>
+        name.replace(/_\d+$/, ""),
+      ),
+      [
+        "CUSTOMER_ID",
+        "CUSTOMER_ID",
+        "CUSTOMERHIS_ID",
+        "CUSTOMER_ID",
+        "PRODUCT_ID",
+        "PRODUCT_ID",
+      ],
+    );
+    assert.deepEqual(joinResult.results?.sets[0].rows, [
+      ["1", "1", "2", "1", "3", "3"],
+    ]);
+    assert.ok(adapter.parse(joinResult.raw).nodes.some((node) => node.actuals));
+
     const count = async () =>
       Number(
         (await connection.execute<unknown[]>(`SELECT COUNT(*) FROM ${table}`))
@@ -73,9 +122,15 @@ test(
           "Actual INSERT was not committed",
         );
       }
-      const actual = adapter.parse(
-        (await collectOraclePlan(profile, password, sql, true)).raw,
-      );
+      const executed = await collectOraclePlan(profile, password, sql, true);
+      assert.deepEqual(executed.results?.sets[0].columns, ["ID", "NAME"]);
+      assert.deepEqual(executed.results?.sets[0].rows, [
+        ["1", "one"],
+        ["2", "two"],
+        ["3", "three"],
+      ]);
+      assert.equal(executed.results?.sets[0].rowCount, 3);
+      const actual = adapter.parse(executed.raw);
       assert.ok(actual.nodes.some((node) => node.actuals?.rows === 3));
       // Identical concurrent SQL must collect statistics for separate tagged cursors.
       const concurrent = await Promise.all([
@@ -113,6 +168,9 @@ test(
             `SELECT /*+ FULL(t) */ * FROM ${table} t ORDER BY id`,
             true,
           );
+          assert.equal(result.results?.sets[0].rowCount, 2051);
+          assert.equal(result.results?.sets[0].rows.length, 1000);
+          assert.equal(result.results?.sets[0].truncated, true);
           const plan = adapter.parse(result.raw);
           assert.ok(plan.nodes.some((node) => node.actuals?.rows === 2051));
           assert.ok(plan.nodes.some((node) => /SORT/.test(node.nativeType)));
@@ -290,7 +348,7 @@ test(
                 `INSERT INTO ${target} VALUES(99999, 'denied')`,
                 true,
               ),
-              /privileges/,
+              /ORA-00942:/,
             );
             assert.equal(await count(), before);
           },

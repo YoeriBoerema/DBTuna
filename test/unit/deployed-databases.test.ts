@@ -93,6 +93,11 @@ test("persistent deployment stays running, supplies integration credentials priv
     await manageDatabases("up", f.path, f.dependencies);
     const state = JSON.parse(readFileSync(f.path, "utf8"));
     assert.equal(state.entries.length, 3);
+    assert.equal(state.sampleSeeded, true);
+    assert.deepEqual(f.suites[0], {
+      args: ["--import", "tsx", "test/integration/seed-sample.mjs"],
+      env: { DBTUNA_MANAGED_SAMPLE_SEED: "1", DBTUNA_TEST_STATE: f.path },
+    });
     assert.ok(state.entries.every((entry: { ready: boolean }) => entry.ready));
     assert.equal(f.containers.size, 4);
     assert.equal(f.calls.filter((args) => args[0] === "rm").length, 0);
@@ -111,18 +116,23 @@ test("persistent deployment stays running, supplies integration credentials priv
       manageDatabases("up", f.path, f.dependencies),
       /already exists/,
     );
-    await manageDatabases("run", f.path, f.dependencies);
-    assert.equal(f.suites.length, 3);
     assert.equal(
-      f.suites[0].env.DBTUNA_POSTGRES_TEST_PASSWORD,
+      f.suites.length,
+      1,
+      "Existing deployment must not be reseeded",
+    );
+    await manageDatabases("run", f.path, f.dependencies);
+    assert.equal(f.suites.length, 4);
+    assert.equal(
+      f.suites[1].env.DBTUNA_POSTGRES_TEST_PASSWORD,
       state.entries[0].password,
     );
     assert.equal(
-      f.suites[1].env.DBTUNA_SQLSERVER_TEST_PASSWORD,
+      f.suites[2].env.DBTUNA_SQLSERVER_TEST_PASSWORD,
       state.entries[1].password,
     );
     assert.equal(
-      f.suites[2].env.DBTUNA_ORACLE_TEST_LIMITED_PASSWORD,
+      f.suites[3].env.DBTUNA_ORACLE_TEST_LIMITED_PASSWORD,
       state.entries[2].password,
     );
     assert.equal(f.containers.size, 4);
@@ -185,7 +195,7 @@ test("running suites validates all container bindings and images before executin
     manageDatabases("run", f.path, f.dependencies),
     /configuration changed/,
   );
-  assert.equal(f.suites.length, 0);
+  assert.equal(f.suites.length, 1);
   await manageDatabases("down", f.path, f.dependencies);
 });
 test("concurrent lifecycle commands are locked and invalid state never removes containers", async (t) => {
@@ -214,6 +224,7 @@ test("sample seeding validates every target before dispatch and does not expose 
   const { manageDatabases } = await load(),
     f = fixture(t);
   await manageDatabases("up", f.path, f.dependencies);
+  f.suites.length = 0; // Check explicit seeding independently of initial seeding.
   const state = JSON.parse(readFileSync(f.path, "utf8"));
   const container = f.containers.get(state.entries[2].name)!;
   const image = container.image;
@@ -232,4 +243,35 @@ test("sample seeding validates every target before dispatch and does not expose 
     },
   ]);
   await manageDatabases("down", f.path, f.dependencies);
+});
+
+test("failed initial seeding retains the owned deployment and can be retried explicitly", async (t) => {
+  const { manageDatabases } = await load(),
+    f = fixture(t);
+  let seeds = 0;
+  await assert.rejects(
+    manageDatabases("up", f.path, {
+      ...f.dependencies,
+      run: () => {
+        seeds++;
+        throw Error("simulated seeding failure");
+      },
+    }),
+    /seeding failed.*retained/,
+  );
+  const state = JSON.parse(readFileSync(f.path, "utf8"));
+  assert.equal(state.sampleSeeded, false);
+  assert.equal(state.entries.length, 3);
+  assert.ok(state.entries.every((entry: { ready: boolean }) => entry.ready));
+  assert.equal(f.calls.filter((args) => args[0] === "rm").length, 0);
+  await assert.rejects(
+    manageDatabases("up", f.path, f.dependencies),
+    /already exists/,
+  );
+  assert.equal(seeds, 1);
+  assert.equal(f.suites.length, 0);
+  await manageDatabases("seed", f.path, f.dependencies);
+  assert.equal(JSON.parse(readFileSync(f.path, "utf8")).sampleSeeded, true);
+  await manageDatabases("down", f.path, f.dependencies);
+  assert.deepEqual([...f.containers.keys()], ["mssql-adventureworks"]);
 });

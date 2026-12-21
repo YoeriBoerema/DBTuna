@@ -119,6 +119,14 @@ function cleanup(state, command) {
   }
   return failures;
 }
+async function seedDeployment(state, path, execute) {
+  await execute(["--import", "tsx", "test/integration/seed-sample.mjs"], {
+    DBTUNA_MANAGED_SAMPLE_SEED: "1",
+    DBTUNA_TEST_STATE: path,
+  });
+  state.sampleSeeded = true;
+  persist(path, state);
+}
 export async function manageDatabases(action, path, dependencies = {}) {
   const command = dependencies.command ?? docker;
   const execute = dependencies.run ?? runNode;
@@ -189,10 +197,7 @@ export async function manageDatabases(action, path, dependencies = {}) {
           );
       }
       if (action === "seed") {
-        execute(["--import", "tsx", "test/integration/seed-sample.mjs"], {
-          DBTUNA_MANAGED_SAMPLE_SEED: "1",
-          DBTUNA_TEST_STATE: path,
-        });
+        await seedDeployment(state, path, execute);
         return;
       }
       for (const entry of state.entries) {
@@ -213,6 +218,7 @@ export async function manageDatabases(action, path, dependencies = {}) {
     const state = {
       version: 1,
       session: randomBytes(6).toString("hex"),
+      sampleSeeded: false,
       entries: [],
     };
     writeFileSync(path, JSON.stringify(state), { flag: "wx", mode: 0o600 });
@@ -248,8 +254,18 @@ export async function manageDatabases(action, path, dependencies = {}) {
           : "Deployment failed. All containers created by this deployment were cleaned up. Check Docker, available memory and port availability.",
       );
     }
+    // Only the fresh-create branch reaches this step. Keep an existing
+    // deployment (and any edited sample data) untouched on repeated up calls.
+    console.log("Loading sample tables into the newly created test databases.");
+    try {
+      await seedDeployment(state, path, execute);
+    } catch {
+      throw Error(
+        "Test databases are running, but sample data seeding failed. Deployment state was retained. Retry with npm run test:databases:seed; existing namespaces are never overwritten.",
+      );
+    }
     console.log(
-      "All test databases are ready and will remain running until test:databases:down.",
+      "All test databases and sample data are ready and will remain running until test:databases:down.",
     );
     console.log(
       `Local connection details and generated passwords are in ${path}. Keep this ignored file private.`,

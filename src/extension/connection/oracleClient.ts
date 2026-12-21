@@ -1,3 +1,4 @@
+import { ResultCollector } from "../services/resultCollector";
 import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
 import { once } from "node:events";
@@ -221,6 +222,7 @@ export async function collectOraclePlan(
     profile,
     password,
     async (connection, check) => {
+      const capture = actual ? new ResultCollector() : undefined;
       const token = randomBytes(12).toString("hex");
       let phase:
         "planning" | "executing" | "collecting" | "committing" | "committed" =
@@ -270,16 +272,26 @@ export async function collectOraclePlan(
                 throw new UserFacingError(
                   "Oracle SELECT did not return a result set.",
                 );
+              capture?.start(
+                (result.metaData || result.resultSet.metaData || []).map(
+                  (column) => column.name,
+                ),
+              );
               for (;;) {
                 check();
                 const chunk = await result.resultSet.getRows(128);
-                for (const row of chunk) await discard(row);
+                for (const row of chunk) {
+                  capture?.row(row);
+                  await discard(row);
+                }
                 if (!chunk.length) break;
               }
             }
           } finally {
             if (result.resultSet) await result.resultSet.close();
           }
+          if (capture && result.rowsAffected !== undefined)
+            capture.results.affectedRows = result.rowsAffected;
           check();
           phase = "collecting";
           // A unique execution tag excludes shared LAST_* counters from other runs.
@@ -323,20 +335,15 @@ export async function collectOraclePlan(
           phase = "committed";
           check();
         }
-        return { raw, version: connection.oracleServerVersionString };
+        return {
+          raw,
+          version: connection.oracleServerVersionString,
+          ...(capture ? { results: capture.results } : {}),
+        };
       } catch (error) {
-        const code =
-          error && typeof error === "object" && "errorNum" in error
-            ? error.errorNum
-            : undefined;
-        const reason =
-          code === 942 || code === 1031
-            ? "Oracle privileges or PLAN_TABLE are missing. Estimated plans require PLAN_TABLE; actual plans require V$SQL, V$SQL_PLAN_STATISTICS_ALL and session statistics instrumentation. See Oracle setup documentation."
-            : signal?.aborted
-              ? "Oracle operation cancelled."
-              : phase === "planning"
-                ? "Oracle could not compile or collect this plan. Check SQL syntax, object names, service/schema and plan permissions."
-                : "Oracle execution or runtime-plan collection failed. Check SQL validity, diagnostic privileges and runtime statistics.";
+        const reason = signal?.aborted
+          ? "Oracle operation cancelled."
+          : databaseError(error).message;
         const outcome =
           phase === "committing"
             ? " INSERT commit outcome is uncertain; check the database before retrying."
@@ -345,17 +352,7 @@ export async function collectOraclePlan(
               : actual && kind === "INSERT" && phase !== "planning"
                 ? " INSERT was not committed by DBTuna; connection cleanup attempts rollback. Autonomous trigger/function effects may persist."
                 : "";
-        // Native errors can echo SQL and bind values; keep them out of UI/logs.
-        throw new UserFacingError(
-          reason +
-            (typeof code === "number" &&
-            Number.isInteger(code) &&
-            code >= 0 &&
-            code <= 99999
-              ? ` (ORA-${String(code).padStart(5, "0")})`
-              : "") +
-            outcome,
-        );
+        throw new UserFacingError(reason + outcome);
       }
     },
     signal,

@@ -1,7 +1,12 @@
+import type { QueryResults } from "../../../packages/plan-core/src/queryResults";
 import type { QueryPlan } from "../../../packages/plan-core/src/types";
 import type { Profile } from "../connection/profile";
 import type { PreparedExecution } from "../sql/executionPreparation";
-export type CollectedPlan = { raw: unknown; version?: string };
+export type CollectedPlan = {
+  raw: unknown;
+  version?: string;
+  results?: QueryResults;
+};
 export type ClassifiedStatement =
   | { sql: string; status: "supported" }
   | { sql: string; status: "skipped" | "invalid"; reason: string };

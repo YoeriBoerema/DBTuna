@@ -1,3 +1,4 @@
+import { ResultCollector } from "../services/resultCollector";
 import { UserFacingError } from "../../../packages/plan-core/src/errors";
 import {
   PLAN_LIMITS,
@@ -39,7 +40,7 @@ export async function withSqlServer<T>(
   action: (
     query: (
       sql: string,
-      options?: { plansOnly?: boolean },
+      options?: { plansOnly?: boolean; results?: ResultCollector },
     ) => Promise<unknown[][]>,
   ) => Promise<T>,
   signal?: AbortSignal,
@@ -59,7 +60,10 @@ export async function withSqlServer<T>(
       );
       connection.connect((error) => (error ? reject(error) : resolve()));
     });
-    const query = (sql: string, options?: { plansOnly?: boolean }) =>
+    const query = (
+      sql: string,
+      options?: { plansOnly?: boolean; results?: ResultCollector },
+    ) =>
       new Promise<unknown[][]>((resolve, reject) => {
         if (signal?.aborted) {
           reject(new UserFacingError("Cancelled."));
@@ -77,14 +81,29 @@ export async function withSqlServer<T>(
           if (error) reject(error);
           else resolve(rows);
         });
+        let planResult = false;
+        request.on("columnMetadata", (metadata) => {
+          const columns = Array.isArray(metadata)
+            ? metadata
+            : Object.values(metadata);
+          planResult =
+            columns.length === 1 &&
+            columns[0].colName === "Microsoft SQL Server 2005 XML Showplan";
+          if (!planResult)
+            options?.results?.start(columns.map((column) => column.colName));
+        });
         request.on("row", (columns) => {
           if (
             options?.plansOnly &&
             (columns.length !== 1 ||
               columns[0].metadata.colName !==
                 "Microsoft SQL Server 2005 XML Showplan")
-          )
+          ) {
+            options.results?.row(
+              columns.map((column: { value: unknown }) => column.value),
+            );
             return;
+          }
           const values = columns.map(
             (c: { value: unknown }) => c.value as unknown,
           );
@@ -155,15 +174,19 @@ export async function explainSqlServerSession(
 export async function actualSqlServerSession(
   query: (
     sql: string,
-    options?: { plansOnly?: boolean },
+    options?: { plansOnly?: boolean; results?: ResultCollector },
   ) => Promise<unknown[][]>,
   sql: string,
   signal?: AbortSignal,
+  results?: ResultCollector,
 ) {
   validateTsql(sql);
   await query("SET STATISTICS XML ON");
   try {
-    const rows = await query(sql, { plansOnly: true });
+    const rows = await query(sql, {
+      plansOnly: true,
+      ...(results ? { results } : {}),
+    });
     const documents = rows
       .flat()
       .filter(
@@ -176,6 +199,7 @@ export async function actualSqlServerSession(
       );
     return {
       raw: documents.length === 1 ? documents[0] : documents,
+      ...(results ? { results: results.results } : {}),
       version: undefined,
     };
   } finally {
@@ -191,7 +215,8 @@ export async function collectActualSqlServerPlan(
   return withSqlServer(
     p,
     password,
-    (query) => actualSqlServerSession(query, sql, signal),
+    (query) =>
+      actualSqlServerSession(query, sql, signal, new ResultCollector()),
     signal,
     DATABASE_TIMEOUTS.actualStatementMs,
   );

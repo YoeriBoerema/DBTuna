@@ -7,6 +7,8 @@ import yauzl from "yauzl";
 // Compare the runtime entry points with this checkout's freshly built bundles.
 export function verifyVsix(path, manifest, root = process.cwd()) {
   const required = new Map([
+    ["extension/dist/results.js", resolve(root, "dist/results.js")],
+    ["extension/dist/results.css", resolve(root, "dist/results.css")],
     ["extension/dist/relationships.js", resolve(root, "dist/relationships.js")],
     [
       "extension/dist/relationships.css",

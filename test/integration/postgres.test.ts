@@ -167,6 +167,57 @@ test(
       config,
       "SELECT * FROM orders",
     );
+    assert.deepEqual(measuredSelect.results.sets[0].columns, [
+      "id",
+      "customer_id",
+    ]);
+    assert.equal(measuredSelect.results.sets[0].rowCount, 100);
+    assert.equal(measuredSelect.results.sets[0].rows.length, 100);
+    await withClient(config, (client) =>
+      client.query("CREATE SEQUENCE dbtuna_once"),
+    );
+    const once = await collectActualPlan(
+      config,
+      "SELECT nextval('dbtuna_once') AS duplicate, nextval('dbtuna_once') AS duplicate, NULL::text AS empty_value, ''::text AS blank",
+    );
+    assert.deepEqual(once.results.sets[0].columns, [
+      "duplicate",
+      "duplicate",
+      "empty_value",
+      "blank",
+    ]);
+    assert.deepEqual(once.results.sets[0].rows, [["1", "2", null, ""]]);
+    await withClient(config, async (client) =>
+      assert.equal(
+        (await client.query("SELECT last_value::text AS n FROM dbtuna_once"))
+          .rows[0].n,
+        "2",
+      ),
+    );
+    const preview = await collectActualPlan(
+      config,
+      "SELECT n FROM generate_series(1,2051) AS n ORDER BY n",
+    );
+    assert.equal(preview.results.sets[0].rowCount, 2051);
+    assert.equal(preview.results.sets[0].rows.length, 1000);
+    assert.equal(preview.results.sets[0].truncated, true);
+    assert.deepEqual(preview.results.sets[0].rows[999], ["1000"]);
+    const unusual = await collectActualPlan(
+      config,
+      "SELECT ROW(1,2) AS pair, pg_sleep(0) AS pause",
+    );
+    assert.deepEqual(unusual.results.sets[0].rows, [["(1,2)", ""]]);
+    const returning = await collectActualPlan(
+      config,
+      "INSERT INTO orders VALUES (12345,1) RETURNING id",
+    );
+    assert.deepEqual(returning.results.sets[0].rows, [["12345"]]);
+    const empty = await collectActualPlan(
+      config,
+      "SELECT id FROM orders WHERE false",
+    );
+    assert.deepEqual(empty.results.sets[0].columns, ["id"]);
+    assert.deepEqual(empty.results.sets[0].rows, []);
     const measured = a.parse(measuredSelect.raw);
     assert.ok(measured.nodes.some((node) => node.actuals));
     assert.equal(measured.nodes[0].actuals?.rows, 100);

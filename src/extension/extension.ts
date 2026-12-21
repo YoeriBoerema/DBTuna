@@ -1,3 +1,5 @@
+import { TestDatabases } from "./services/testDatabases";
+import { QueryResultsView } from "./webview/queryResultsView";
 import { DatabaseExplorer } from "./metadata/databaseExplorer";
 import { openRelationships } from "./metadata/relationshipPanel";
 import * as vscode from "vscode";
@@ -71,25 +73,18 @@ export async function activate(context: vscode.ExtensionContext) {
         break;
     }
   });
+  const results = new QueryResultsView(context, (id) => execution.cancel(id));
+  context.subscriptions.push(
+    results,
+    vscode.window.registerWebviewViewProvider("dbtuna.queryResults", results),
+  );
   const execution = new ExecutionManager(
     connections,
     (message) => panels.post(message),
     (id) => !!panels.findPlan(id),
     {
+      results: (event) => results.update(event),
       trusted: () => vscode.workspace.isTrusted,
-      confirm: async ({ profile, sql, kind }) => {
-        const run = "Run query";
-        return (
-          (await vscode.window.showWarningMessage(
-            `Run ${kind} on ${profile.name} (${profile.type})?`,
-            {
-              modal: true,
-              detail: `INSERT commits changes. SELECT functions can have side effects.\n\n${sql}`,
-            },
-            run,
-          )) === run
-        );
-      },
       exportPlan: async (plan) => {
         const uri = await vscode.window.showSaveDialog({
           defaultUri: vscode.Uri.file("dbtuna-actual-plan.json"),
@@ -132,6 +127,11 @@ export async function activate(context: vscode.ExtensionContext) {
         },
       ),
     );
+  const testDatabases = new TestDatabases();
+  context.subscriptions.push(testDatabases);
+  command("startTestDatabases", () => testDatabases.manage("up"));
+  command("runTestDatabases", () => testDatabases.manage("run"));
+  command("stopTestDatabases", () => testDatabases.manage("down"));
   command("doom", () => panels.showDoom());
   command("aiAssistance", () => ai.menu());
   command("aiSetApiKey", () => ai.setKey());
@@ -144,6 +144,7 @@ export async function activate(context: vscode.ExtensionContext) {
   command("addConnection", () => connections.edit());
   command("selectConnection", () => connections.choose());
   command("manageConnections", () => connections.manage());
+  command("makeActiveConnection", (node) => connections.makeActive(node));
   command("modifyConnection", (node) =>
     connections.edit(connections.fromExplorer(node)),
   );
@@ -160,6 +161,8 @@ export async function activate(context: vscode.ExtensionContext) {
     cancel,
   );
   command("explainQuery", () => explain.explain());
+  command("runQuery", () => explain.runQuery());
+  command("clearQueryResults", () => results.clear());
   const revealExplorer = () => {
     if (
       vscode.workspace

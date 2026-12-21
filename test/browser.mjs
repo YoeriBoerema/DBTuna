@@ -6,6 +6,7 @@ const environment = {
 };
 for (const file of [
   "render-relationships.mjs",
+  "render-results.mjs",
   "render.mjs",
   "render-ai.mjs",
   "render-execution.mjs",

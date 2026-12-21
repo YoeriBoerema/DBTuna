@@ -374,6 +374,7 @@ function fake(
     ambiguous?: boolean;
     missingCounters?: boolean;
     privilegeDenied?: boolean;
+    queryError?: string;
     onFetch?: () => void;
     onCommit?: () => void;
     values?: unknown[][];
@@ -388,6 +389,11 @@ function fake(
     callTimeout: 0,
     execute: async (sql: string) => {
       calls.push(sql);
+      if (
+        options.queryError &&
+        (sql.startsWith("EXPLAIN PLAN") || sql.startsWith("/* DBTuna_"))
+      )
+        throw Object.assign(Error(options.queryError), { errorNum: 902 });
       if (sql.includes("WHERE 1 = 0")) {
         if (options.privilegeDenied)
           throw Object.assign(Error("secret SQL"), { errorNum: 942 });
@@ -527,7 +533,7 @@ test("Oracle ambiguity, missing statistics and collection failure never commit o
   }
 });
 
-test("Oracle preflight permissions fail before business execution without leaking SQL", async () => {
+test("Oracle preflight errors preserve the driver message before any business execution", async () => {
   const { driver, calls } = fake({ privilegeDenied: true });
   await assert.rejects(
     collectOraclePlan(
@@ -538,12 +544,28 @@ test("Oracle preflight permissions fail before business execution without leakin
       undefined,
       driver,
     ),
-    (error) =>
-      error instanceof Error &&
-      /privileges/.test(error.message) &&
-      !/secret SQL/.test(error.message),
+    { message: "secret SQL" },
   );
   assert.ok(!calls.some((c) => c.startsWith("/* DBTuna_")));
+});
+
+test("Oracle compilation and execution failures preserve native error text", async () => {
+  const message = "ORA-00902: invalid datatype\nDatabase diagnostic line";
+  for (const actual of [false, true]) {
+    const { driver, calls } = fake({ queryError: message });
+    await assert.rejects(
+      collectOraclePlan(
+        profile,
+        "secret",
+        "SELECT 1 FROM dual",
+        actual,
+        undefined,
+        driver,
+      ),
+      { message },
+    );
+    assert.deepEqual(calls.slice(-2), ["rollback", "close"]);
+  }
 });
 
 test("Oracle commit errors report uncertainty and never retry", async () => {

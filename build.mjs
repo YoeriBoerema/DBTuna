@@ -41,3 +41,12 @@ await build({
   format: "iife",
   minify: true,
 });
+
+await build({
+  entryPoints: ["webview/results/App.tsx"],
+  outfile: "dist/results.js",
+  bundle: true,
+  platform: "browser",
+  format: "iife",
+  minify: true,
+});

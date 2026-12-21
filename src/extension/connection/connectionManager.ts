@@ -50,10 +50,21 @@ export class ConnectionManager {
       chosen.id === "add"
         ? await this.edit()
         : list.find((p) => p.id === chosen.id);
-    if (p) await this.repository.select(p);
+    if (p) {
+      await this.repository.select(p);
+      this.changed.fire();
+    }
     return p;
   }
 
+  activeProfile() {
+    return this.repository.active();
+  }
+  async makeActive(node: unknown) {
+    const profile = this.fromExplorer(node);
+    await this.repository.select(profile);
+    this.changed.fire();
+  }
   async active() {
     return this.repository.active() || (await this.choose());
   }

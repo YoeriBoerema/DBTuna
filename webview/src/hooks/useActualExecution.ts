@@ -1,3 +1,4 @@
+import { hostExecution, forgetHostExecution } from "../state/hostExecutions";
 import {
   executionReducer,
   initialExecutionState,
@@ -24,18 +25,25 @@ export function useActualExecution(plan: QueryPlan) {
     dispatch({ type: "reset" });
     const listener = (event: MessageEvent<ExtensionToWebview>) => {
       const message = event.data;
-      if (
-        message.type !== "EXECUTION_RESULT" ||
-        message.planId !== plan.id ||
-        message.requestId !== active.current
-      )
+      if (message.type !== "EXECUTION_RESULT" || message.planId !== plan.id)
         return;
+      if (message.requestId !== active.current) {
+        if (
+          active.current ||
+          hostExecution(plan.id)?.requestId !== message.requestId
+        )
+          return;
+        active.current = message.requestId;
+        dispatch({ type: "start", requestId: message.requestId });
+      }
       dispatch({ type: "result", message, now: Date.now() });
       if (message.status !== "running") {
         active.current = undefined;
       }
     };
     window.addEventListener("message", listener);
+    const cached = hostExecution(plan.id);
+    if (cached) listener({ data: cached } as MessageEvent<ExtensionToWebview>);
     return () => {
       window.removeEventListener("message", listener);
       if (active.current)
@@ -57,6 +65,7 @@ export function useActualExecution(plan: QueryPlan) {
       dispatch({ type: "arm_run" });
       return;
     }
+    forgetHostExecution(plan.id);
     const requestId = crypto.randomUUID();
     active.current = requestId;
     dispatch({ type: "start", requestId });

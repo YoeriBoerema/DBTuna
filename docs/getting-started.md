@@ -43,7 +43,7 @@ The Plan view selector switches between compact horizontal and top-down cards. C
 
 Operator details also include [local plan analysis](local-analysis.md), with evidence-backed rules for PostgreSQL, SQL Server and Oracle. No API key is needed. Explain-only plans now include estimated volume, repeated-work, predicate and sort/hash risks, plus SQL Server native index candidates when available. Actual plans enable measured checks; use **Show whole query** to inspect findings from other operators.
 
-After a live Explain, an eligible SELECT or INSERT offers **Run query and collect actual plan**. Click once to change the button to **Are you sure?**, then click again to open a VS Code confirmation. Review the connection, engine and SQL and choose **Run query** to execute. Dismissing the dialog prevents execution. Each run requires fresh host approval.
+After a live Explain, an eligible SELECT or INSERT offers **Run query and collect actual plan**. Click once to change the button to **Are you sure?**, then click again to execute. There is no additional warning popup.
 
 **A successful INSERT run commits changes and may fire triggers. Repeating Run repeats its effects. SELECT functions also execute. Cancellation cannot guarantee that changes are undone.**
 
@@ -78,3 +78,15 @@ All commands below are available in the Command Palette with the `DBTuna:` prefi
 | AI Assistance: Set API Key | Save an OpenAI API key |
 | AI Assistance: Select Model | List account models or enter a model ID |
 | AI Assistance: Remove API Key | Delete the stored key |
+
+## Run a query and view results
+
+Select one supported SELECT or INSERT in a SQL editor and run **DBTuna: Run Query** from the Command Palette or editor menu. With no selection, the document must contain one eligible statement. The connection picker applies when needed; execution has no additional warning popup. INSERT commits successful writes. DBTuna keeps the execution plan in a background tab in the SQL editor’s group and opens **Query Results** beside Terminal and Output. Click the **DBTuna · Execution plan** tab to inspect the actual plan when needed; Run Query does not create an editor split. Explain Query still opens the plan for immediate inspection. The plan viewer’s existing Run action uses the same collector and also fills Query Results.
+
+The grid distinguishes NULL from empty strings and preserves duplicate headers. Only row count and duration are displayed below the table. The row count also indicates how many rows are shown when the preview is limited. Cancel query stops the active execution; the view toolbar’s Clear Query Results action removes the latest preview. Results stay in memory for the current extension session and are replaced on the next run. They are never saved in plan files, VS Code state, logs or AI payloads.
+
+Previews retain at most 1,000 rows and 200 columns per result set, 4,096 characters per cell and a shared 2 MiB data budget (up to 20 result sets). The row count identifies a limited row preview; long cell values end in an ellipsis. Oracle LOB contents are not loaded; a placeholder is shown. SQL Server and Oracle drain the full result stream to finish runtime counters.
+
+PostgreSQL requires TEMP privilege: a generated transaction-local temporary table captures the query once under EXPLAIN ANALYZE, then a bounded preview is read before COMMIT drops the table. Parse/Describe obtains headers without executing the SQL. Plan timings include materialization and can differ from a standalone SELECT. INSERT without RETURNING completes without a dataset.
+
+Run Query uses the existing actual-plan statement restrictions. SQL Server statements that provide no graphical operators (including some constant-only SELECTs) cannot currently use this workflow; DBTuna reports that limitation without fabricating a plan.
