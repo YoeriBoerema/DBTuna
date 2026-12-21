@@ -115,6 +115,95 @@ test("execution coordinator requires current live bindings, original connection,
   assert.ok(service.findActual(result.actualPlan!.id));
 });
 
+test("execution rechecks authorization after confirmation and password retrieval", async (t) => {
+  for (const phase of ["confirmation", "password"] as const) {
+    for (const change of [
+      "trust",
+      "plan",
+      "connection",
+      "query",
+      "cancel",
+      "reset",
+    ] as const) {
+      await t.test(`${change} changes during ${phase}`, async () => {
+        let profile: Profile = {
+          id: "p",
+          name: "Test",
+          type: "postgresql",
+          host: "localhost",
+          port: 55439,
+          database: "test",
+          user: "test",
+          ssl: "disable",
+        };
+        const plan = pg();
+        let trusted = true;
+        let current = true;
+        let passwordReads = 0;
+        let collects = 0;
+        const messages: ExtensionToWebview[] = [];
+        const invalidate = () => {
+          switch (change) {
+            case "trust":
+              trusted = false;
+              break;
+            case "plan":
+              current = false;
+              break;
+            case "connection":
+              profile = { ...profile, host: "changed" };
+              break;
+            case "query":
+              plan.query = "SELECT 2";
+              break;
+            case "cancel":
+              manager.cancel("pending");
+              break;
+            case "reset":
+              manager.reset();
+              break;
+          }
+        };
+        const manager = new ExecutionManager(
+          {
+            profiles: () => [profile],
+            password: async () => {
+              passwordReads++;
+              if (phase === "password") invalidate();
+              return "test-only";
+            },
+          },
+          (message) => messages.push(message),
+          () => current,
+          {
+            trusted: () => trusted,
+            confirm: async () => {
+              if (phase === "confirmation") invalidate();
+              return true;
+            },
+            exportPlan: async () => {},
+          },
+          async () => {
+            collects++;
+            return { raw: null };
+          },
+        );
+        manager.register(plan, profile);
+        await manager.run(plan.id, "pending");
+        assert.equal(collects, 0);
+        assert.equal(passwordReads, phase === "password" ? 1 : 0);
+        const result = messages.at(-1);
+        assert.ok(result?.type === "EXECUTION_RESULT");
+        assert.equal(
+          result.status,
+          change === "cancel" || change === "reset" ? "cancelled" : "error",
+        );
+        assert.doesNotMatch(result.error!, /may already have changed/);
+      });
+    }
+  }
+});
+
 test("INSERT duplicates are blocked and uncertain outcomes never retry", async () => {
   const profile: Profile = {
     id: "p",

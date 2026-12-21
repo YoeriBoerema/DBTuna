@@ -35,6 +35,60 @@ function category(operation: string, options: string): OperatorCategory {
   return "OTHER";
 }
 
+function rowMetric(
+  row: Record<string, unknown>,
+  key: string,
+): number | undefined {
+  const value = row[key];
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+    throw Error("Invalid Oracle metric: " + key);
+  return value;
+}
+
+function rowText(
+  row: Record<string, unknown>,
+  key: string,
+): string | undefined {
+  return typeof row[key] === "string" ? row[key] : undefined;
+}
+
+function actualMetrics(
+  row: Record<string, unknown>,
+  planKind: OracleEnvelope["planKind"],
+): PlanNode["actuals"] {
+  const elapsed = rowMetric(row, "LAST_ELAPSED_TIME");
+  if (planKind !== "actual" || rowMetric(row, "LAST_STARTS") === undefined)
+    return undefined;
+  return {
+    rows: rowMetric(row, "LAST_OUTPUT_ROWS"),
+    loops: rowMetric(row, "LAST_STARTS"),
+    rowsScope: "total",
+    totalTimeMs: elapsed === undefined ? undefined : elapsed / 1000,
+  };
+}
+
+function accessedObject(
+  row: Record<string, unknown>,
+  operation: string,
+): PlanNode["object"] {
+  const isIndex = /^INDEX/.test(operation);
+  return {
+    schema: rowText(row, "OBJECT_OWNER"),
+    relation: isIndex ? undefined : rowText(row, "OBJECT_NAME"),
+    index: isIndex ? rowText(row, "OBJECT_NAME") : undefined,
+    alias: rowText(row, "OBJECT_ALIAS"),
+  };
+}
+
+function inferredStatementType(query = ""): "SELECT" | "INSERT" {
+  const withoutLeadingComments = query.replace(
+    /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/,
+    "",
+  );
+  return /^\s*INSERT\b/i.test(withoutLeadingComments) ? "INSERT" : "SELECT";
+}
+
 export class OracleAdapter implements QueryPlanAdapter {
   readonly id = "oracle";
   readonly displayName = "Oracle Database";
@@ -55,26 +109,17 @@ export class OracleAdapter implements QueryPlanAdapter {
     const ids = new Set<string>(),
       roots: string[] = [],
       edges: { id: string; source: string; target: string }[] = [];
-    const number = (row: Record<string, unknown>, key: string) => {
-      const value = row[key];
-      if (value === undefined || value === null) return undefined;
-      if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
-        throw Error("Invalid Oracle metric: " + key);
-      return value;
-    };
-    const text = (row: Record<string, unknown>, key: string) =>
-      typeof row[key] === "string" ? (row[key] as string) : undefined;
     const nodes: PlanNode[] = envelope.rows.map((row) => {
-      const nativeId = number(row, "ID");
+      const nativeId = rowMetric(row, "ID");
       if (nativeId === undefined || !Number.isInteger(nativeId))
         throw Error("Oracle operator requires an integer ID.");
       const id = String(nativeId);
       if (ids.has(id)) throw Error("Duplicate Oracle operator ID.");
       ids.add(id);
-      const operation = text(row, "OPERATION"),
-        options = text(row, "OPTIONS") || "";
+      const operation = rowText(row, "OPERATION"),
+        options = rowText(row, "OPTIONS") || "";
       if (!operation) throw Error("Oracle operator is missing OPERATION.");
-      const parent = number(row, "PARENT_ID");
+      const parent = rowMetric(row, "PARENT_ID");
       if (parent === undefined) roots.push(id);
       else
         edges.push({
@@ -82,48 +127,29 @@ export class OracleAdapter implements QueryPlanAdapter {
           source: String(parent),
           target: id,
         });
-      const rows = number(row, "CARDINALITY"),
-        bytes = number(row, "BYTES"),
-        elapsed = number(row, "LAST_ELAPSED_TIME");
-      const hasActual =
-        envelope.planKind === "actual" &&
-        number(row, "LAST_STARTS") !== undefined;
+      const rows = rowMetric(row, "CARDINALITY");
+      const bytes = rowMetric(row, "BYTES");
+      const rowWidth = rows && bytes !== undefined ? bytes / rows : undefined;
       return {
         id,
         nativeType: operation + (options ? " " + options : ""),
         label: operation + (options ? " " + options : ""),
         category: category(operation.toUpperCase(), options.toUpperCase()),
-        object: {
-          schema: text(row, "OBJECT_OWNER"),
-          relation: /^INDEX/.test(operation)
-            ? undefined
-            : text(row, "OBJECT_NAME"),
-          index: /^INDEX/.test(operation)
-            ? text(row, "OBJECT_NAME")
-            : undefined,
-          alias: text(row, "OBJECT_ALIAS"),
-        },
+        object: accessedObject(row, operation),
         estimates: {
-          totalCost: number(row, "COST"),
+          totalCost: rowMetric(row, "COST"),
           rows,
-          rowWidth: rows && bytes !== undefined ? bytes / rows : undefined,
-          cpuCost: number(row, "CPU_COST"),
-          ioCost: number(row, "IO_COST"),
+          rowWidth,
+          cpuCost: rowMetric(row, "CPU_COST"),
+          ioCost: rowMetric(row, "IO_COST"),
           costScope: "subtree",
         },
-        actuals: hasActual
-          ? {
-              rows: number(row, "LAST_OUTPUT_ROWS"),
-              loops: number(row, "LAST_STARTS"),
-              rowsScope: "total",
-              totalTimeMs: elapsed === undefined ? undefined : elapsed / 1000,
-            }
-          : undefined,
+        actuals: actualMetrics(row, envelope.planKind),
         properties: {
           ...row,
           "DBTuna timing scope":
             "Inclusive row-source elapsed time; do not sum operators or parallel workers",
-          ...(rows && bytes !== undefined
+          ...(rowWidth !== undefined
             ? { "DBTuna row width": "Derived from BYTES / CARDINALITY" }
             : {}),
         },
@@ -151,15 +177,7 @@ export class OracleAdapter implements QueryPlanAdapter {
       application: {
         planKind: envelope.planKind,
         statementType:
-          envelope.statementType ||
-          (/^\s*INSERT\b/i.test(
-            (envelope.query || "").replace(
-              /^(?:\s|--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/,
-              "",
-            ),
-          )
-            ? "INSERT"
-            : "SELECT"),
+          envelope.statementType || inferredStatementType(envelope.query),
       },
       metadata: {
         metricScope:

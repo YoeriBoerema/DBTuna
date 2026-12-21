@@ -29,22 +29,13 @@ export function catalogQuery(
   kind: MetadataKind,
   scope: MetadataScope,
 ): MetadataQuery {
-  if (kind !== "schemas" && !scope.schema) throw Error("Schema is required.");
-  if (
-    kind !== "schemas" &&
-    kind !== "tables" &&
-    kind !== "relationships" &&
-    !scope.table
-  )
-    throw Error("Table is required.");
-  const values =
-    kind === "schemas"
-      ? []
-      : kind === "tables" || kind === "relationships"
-        ? [scope.schema!]
-        : [scope.schema!, scope.table!];
   const sql = catalogs[engine][kind];
-  return { sql, values };
+  if (kind === "schemas") return { sql, values: [] };
+  if (!scope.schema) throw Error("Schema is required.");
+  if (kind === "tables" || kind === "relationships")
+    return { sql, values: [scope.schema] };
+  if (!scope.table) throw Error("Table is required.");
+  return { sql, values: [scope.schema, scope.table] };
 }
 const catalogs = {
   postgresql: postgresCatalog,

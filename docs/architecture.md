@@ -23,6 +23,7 @@ Estimated collection, confirmed actual execution and optional AI advice are sepa
 | `src/extension/services/executionManager.ts` | Live bindings, workspace trust, duplicate prevention and actual execution |
 | `src/extension/connectors/` | Dialect splitting, validation, collection, preparation and actual-statement selection |
 | `src/extension/connection/` | Driver sessions, profile repository and setup wizard |
+| `src/extension/metadata/databaseExplorer.ts`, `explorerNodes.ts` | Lazy metadata requests, caching and cancellation; pure tree node construction |
 | `src/extension/ai/` | Advice input, instructions, model/credential setup and bounded API transport |
 | `packages/adapter-sdk/` | Native parser contract and registry |
 | `packages/adapter-postgres/`, `packages/adapter-sqlserver/`, `packages/adapter-oracle/` | Engine-specific normalization |
@@ -32,6 +33,7 @@ Estimated collection, confirmed actual execution and optional AI advice are sepa
 | `packages/plan-core/` | Canonical schemas, graph invariants, batches, advice contract and resource policies |
 | `webview/src/components/` | Graph, operators, details, AI controls and per-query presentation |
 | `webview/src/hooks/`, `webview/src/state/` | Layout and asynchronous request lifecycles, pure reducers |
+| `webview/relationships/` | Diagram components, graph-to-view conversion, layout, routing and asynchronous diagram lifecycle |
 | `test/helpers/` | Shared browser preview harness and verification process runner |
 
 ## Canonical data
@@ -50,6 +52,8 @@ PostgreSQL splits semicolon-delimited SQL lexically, validates each candidate us
 
 SQL Server preserves each GO-delimited compilation batch, then displays returned statements separately. Its adapter parses XML once, enforces whole-document limits and normalizes each statement tree. Scoped XML is serialized for native metadata without reparsing or decoding entities again. Actual collection identifies the selected statement among returned plans.
 
+SQL Server operator traversal and metric mapping live in `showplanOperators.ts`, separate from XML document validation and statement scoping in the adapter. Oracle row helpers keep optional metrics, object mapping and actual counters explicit. Analysis builds one context per node and evaluates each rule with its matching coverage report.
+
 Oracle uses an Oracle-aware lexer and structured PLAN_TABLE estimates with diagnostic rollback. Actual collection uses a unique execution tag, exact SQL_ID/child-cursor statistics, fully drained SELECT results and explicit INSERT commit after plan validation. Native rows normalize through adapter-oracle; Oracle fact extraction discloses unsupported measurements and suppresses uncertain parallel/adaptive comparisons.
 
 ## State and messages
@@ -65,6 +69,8 @@ The webview uses a ready handshake for the latest host snapshot and persists pla
 Canonical edges retain parent-to-child orientation. Compact presentation reverses displayed edges to show data flow from right-hand inputs to the left-hand result. Card view remains top-down. Edge width scales with estimated child rows; costs never become elapsed-time estimates.
 
 Each query owns its graph provider and operator selection. Off-screen graphs mount near the viewport. The selected view is saved, and automatic fitting occurs after layout. Cost tooltips wait 500 ms and are dismissed on pointer departure, interaction or Escape.
+
+The relationship viewer keeps presentation in `App.tsx` and `nodes.tsx`, asynchronous layout and rerouting in `useRelationshipDiagram.ts`, and graph-to-view conversion in `diagram.ts`. Layout and routing operate independently of React, so their geometry, column anchors, obstacle avoidance and cancellation remain directly testable.
 
 ## Limits and trust
 

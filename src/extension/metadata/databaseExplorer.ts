@@ -1,29 +1,15 @@
 import * as vscode from "vscode";
-import { ConnectionManager } from "../connection/connectionManager";
+import type { ConnectionManager } from "../connection/connectionManager";
 import type { Profile } from "../connection/profile";
 import { readMetadata } from "./readMetadata";
+import { MetadataLimitError } from "./catalog";
 import {
-  MetadataLimitError,
-  type MetadataKind,
-  type MetadataScope,
-} from "./catalog";
-interface ExplorerNode {
-  id: string;
-  label: string;
-  profile?: Profile;
-  kind?: MetadataKind;
-  scope: MetadataScope;
-  detail?: string;
-  leaf?: boolean;
-  table?: boolean;
-}
-const folders: [MetadataKind, string][] = [
-  ["columns", "Columns"],
-  ["primaryKeys", "Primary keys"],
-  ["foreignKeys", "Foreign keys"],
-  ["uniqueKeys", "Unique constraints"],
-  ["indexes", "Indexes"],
-];
+  connectionNodes,
+  folderNodes,
+  metadataNodes,
+  noticeNode,
+  type ExplorerNode,
+} from "./explorerNodes";
 export class DatabaseExplorer
   implements vscode.TreeDataProvider<ExplorerNode>, vscode.Disposable
 {
@@ -78,50 +64,16 @@ export class DatabaseExplorer
     return item;
   }
   async getChildren(node?: ExplorerNode): Promise<ExplorerNode[]> {
-    if (!node) {
-      const profiles = this.connections.profiles();
-      if (!profiles.length)
-        return [
-          {
-            id: "empty",
-            label: "Add a connection to browse metadata",
-            scope: {},
-            leaf: true,
-          },
-        ];
-      return profiles.map((profile) => ({
-        id: JSON.stringify([profile.id]),
-        label: profile.name,
-        detail: `${profile.type} · ${profile.database}`,
-        profile,
-        kind: "schemas",
-        scope: {},
-      }));
-    }
+    if (!node) return connectionNodes(this.connections.profiles());
     if (node.leaf || !node.profile) return [];
     if (!vscode.workspace.isTrusted)
       return [
-        {
-          id: node.id + ":trust",
-          label: "Trust the workspace to browse database metadata",
-          scope: {},
-          leaf: true,
-        },
+        noticeNode(
+          node.id + ":trust",
+          "Trust the workspace to browse database metadata",
+        ),
       ];
-    if (node.table)
-      return folders.map(([kind, label]) => ({
-        ...node,
-        id: JSON.stringify([
-          node.profile!.id,
-          node.scope.schema,
-          node.scope.table,
-          kind,
-        ]),
-        label,
-        kind,
-        table: false,
-        detail: undefined,
-      }));
+    if (node.table) return folderNodes(node, node.profile);
     const key = node.id;
     const cached = this.cache.get(key);
     if (cached) return cached;
@@ -130,63 +82,48 @@ export class DatabaseExplorer
     const generation = this.generation;
     const request = new AbortController();
     this.requests.add(request);
-    const operation = (async () => {
-      try {
-        const entries = await this.load(
-          node.profile!,
-          await this.connections.password(node.profile!),
-          node.kind!,
-          node.scope,
-          request.signal,
-        );
-        if (generation !== this.generation) return [];
-        const children: ExplorerNode[] = entries.map((entry) => {
-          const schema = node.kind === "schemas";
-          const table = node.kind === "tables";
-          return {
-            id: JSON.stringify([key, entry.name]),
-            label: entry.name,
-            detail: entry.detail,
-            profile: node.profile,
-            scope: schema
-              ? { schema: entry.name }
-              : table
-                ? { ...node.scope, table: entry.name }
-                : node.scope,
-            kind: schema ? "tables" : undefined,
-            table,
-            leaf: !schema && !table,
-          };
-        });
-        if (!children.length)
-          children.push({
-            id: key + ":empty",
-            label: "No visible objects (permissions may limit results)",
-            scope: {},
-            leaf: true,
-          });
-        this.cache.set(key, children);
-        return children;
-      } catch (error) {
-        if (request.signal.aborted || generation !== this.generation) return [];
-        // Driver errors can include connection details. Keep them out of tree labels/logs.
-        return [
-          {
-            id: key + ":error",
-            label:
-              error instanceof MetadataLimitError
-                ? error.message
-                : "Could not read metadata — check connection/permissions, then Refresh",
-            scope: {},
-            leaf: true,
-          },
-        ];
-      } finally {
-        this.requests.delete(request);
-        if (generation === this.generation) this.pending.delete(key);
-      }
-    })();
+    const operation = this.loadChildren(
+      node,
+      node.profile,
+      request,
+      generation,
+    );
     this.pending.set(key, operation);
     return operation;
+  }
+
+  private async loadChildren(
+    node: ExplorerNode,
+    profile: Profile,
+    request: AbortController,
+    generation: number,
+  ): Promise<ExplorerNode[]> {
+    try {
+      const entries = await this.load(
+        profile,
+        await this.connections.password(profile),
+        node.kind!,
+        node.scope,
+        request.signal,
+      );
+      if (generation !== this.generation) return [];
+      const children = metadataNodes(node, entries);
+      this.cache.set(node.id, children);
+      return children;
+    } catch (error) {
+      if (request.signal.aborted || generation !== this.generation) return [];
+      // Driver errors can include connection details. Keep them out of tree labels/logs.
+      return [
+        noticeNode(
+          node.id + ":error",
+          error instanceof MetadataLimitError
+            ? error.message
+            : "Could not read metadata — check connection/permissions, then Refresh",
+        ),
+      ];
+    } finally {
+      this.requests.delete(request);
+      if (generation === this.generation) this.pending.delete(node.id);
+    }
   }
 }

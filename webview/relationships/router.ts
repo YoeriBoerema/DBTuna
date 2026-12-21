@@ -280,32 +280,13 @@ function routeCost(points: Point[], id: string, index: SegmentIndex) {
   );
 }
 
-// A bounded rectilinear visibility grid. Table boundaries and existing route lanes
-// supply useful coordinates; A* includes incoming direction so bends have a cost.
-function search(
+function visibilityGrid(
   request: RouteRequest,
+  source: Point,
+  target: Point,
   obstacles: Obstacle[],
   index: SegmentIndex,
-  lane: number,
-  deadline: number,
-): Point[] | undefined {
-  const start = request.points[0],
-    end = request.points.at(-1)!;
-  const first = request.points.find((p) => !equal(start, p));
-  const last = [...request.points].reverse().find((p) => !equal(end, p));
-  if (!first || !last) return;
-  const sourceDir = first.x >= start.x ? 1 : -1,
-    targetDir = last.x >= end.x ? 1 : -1;
-  const lead = 24 + (lane % 4) * LANE;
-  const source = { x: start.x + sourceDir * lead, y: start.y },
-    target = { x: end.x + targetDir * lead, y: end.y };
-  if (
-    obstacles.some(
-      (box) =>
-        segmentHitsBox(start, source, box) || segmentHitsBox(target, end, box),
-    )
-  )
-    return;
+) {
   const xs = new Set([source.x, target.x]),
     ys = new Set([source.y, target.y]);
   const left =
@@ -359,19 +340,23 @@ function search(
   xs.add(right);
   ys.add(top);
   ys.add(bottom);
-  const xx = [...xs]
+  const xCoordinates = [...xs]
       .filter((x) => x >= left && x <= right)
       .sort((a, b) => a - b),
-    yy = [...ys].filter((y) => y >= top && y <= bottom).sort((a, b) => a - b);
-  if (xx.length * yy.length > 18000) return;
-  const width = xx.length,
-    count = width * yy.length;
+    yCoordinates = [...ys]
+      .filter((y) => y >= top && y <= bottom)
+      .sort((a, b) => a - b);
+  if (xCoordinates.length * yCoordinates.length > 18000) return;
+  const width = xCoordinates.length,
+    count = width * yCoordinates.length;
   const point = (id: number) => ({
-    x: xx[id % width],
-    y: yy[Math.floor(id / width)],
+    x: xCoordinates[id % width],
+    y: yCoordinates[Math.floor(id / width)],
   });
-  const sourceId = yy.indexOf(source.y) * width + xx.indexOf(source.x),
-    targetId = yy.indexOf(target.y) * width + xx.indexOf(target.x);
+  const sourceId =
+      yCoordinates.indexOf(source.y) * width + xCoordinates.indexOf(source.x),
+    targetId =
+      yCoordinates.indexOf(target.y) * width + xCoordinates.indexOf(target.x);
   const blocked = new Uint8Array(count);
   for (let id = 0; id < count; id++) {
     const p = point(id);
@@ -386,6 +371,57 @@ function search(
     )
       blocked[id] = 1;
   }
+  return {
+    xCoordinates,
+    yCoordinates,
+    width,
+    count,
+    point,
+    sourceId,
+    targetId,
+    blocked,
+    nearby,
+  };
+}
+
+// A bounded rectilinear visibility grid. Table boundaries and existing route lanes
+// supply useful coordinates; A* includes incoming direction so bends have a cost.
+function search(
+  request: RouteRequest,
+  obstacles: Obstacle[],
+  index: SegmentIndex,
+  lane: number,
+  deadline: number,
+): Point[] | undefined {
+  const start = request.points[0],
+    end = request.points.at(-1)!;
+  const first = request.points.find((p) => !equal(start, p));
+  const last = [...request.points].reverse().find((p) => !equal(end, p));
+  if (!first || !last) return;
+  const sourceDir = first.x >= start.x ? 1 : -1,
+    targetDir = last.x >= end.x ? 1 : -1;
+  const lead = 24 + (lane % 4) * LANE;
+  const source = { x: start.x + sourceDir * lead, y: start.y },
+    target = { x: end.x + targetDir * lead, y: end.y };
+  if (
+    obstacles.some(
+      (box) =>
+        segmentHitsBox(start, source, box) || segmentHitsBox(target, end, box),
+    )
+  )
+    return;
+  const grid = visibilityGrid(request, source, target, obstacles, index);
+  if (!grid) return;
+  const {
+    yCoordinates,
+    width,
+    count,
+    point,
+    sourceId,
+    targetId,
+    blocked,
+    nearby,
+  } = grid;
   if (blocked[sourceId] || blocked[targetId]) return;
   const costs = new Float64Array(count * 2);
   costs.fill(Infinity);
@@ -424,7 +460,7 @@ function search(
       x > 0 ? id - 1 : -1,
       x + 1 < width ? id + 1 : -1,
       y > 0 ? id - width : -1,
-      y + 1 < yy.length ? id + width : -1,
+      y + 1 < yCoordinates.length ? id + width : -1,
     ]) {
       if (next < 0 || blocked[next]) continue;
       const b = point(next),

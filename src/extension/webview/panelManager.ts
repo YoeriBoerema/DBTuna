@@ -19,6 +19,11 @@ export class PanelManager implements vscode.Disposable {
   get isOpen() {
     return !!this.panel && !this.doomActive;
   }
+  findPlan(id: string) {
+    return this.plan?.id === id
+      ? this.plan
+      : this.batch?.items.find((item) => item.plan?.id === id)?.plan;
+  }
   constructor(
     private context: vscode.ExtensionContext,
     private cancel: () => void = () => {},
@@ -49,43 +54,51 @@ export class PanelManager implements vscode.Disposable {
       this.ready = false;
       this.doomActive = false;
     });
-    panel.webview.onDidReceiveMessage((m: unknown) => {
-      const parsed = webviewMessageSchema.safeParse(m);
-      if (!parsed.success) return;
-      const message = parsed.data;
-      if (this.doomActive) {
-        if (message.type === "EXIT_DOOM") {
-          this.doomActive = false;
-          this.ready = false;
-          this.renderPlan(panel);
-        }
-        return;
-      }
-      if (
-        message.type === "AI_ANALYZE" ||
-        message.type === "AI_CANCEL" ||
-        message.type === "RUN_ACTUAL" ||
-        message.type === "CANCEL_ACTUAL" ||
-        message.type === "EXPORT_ACTUAL"
-      ) {
+    panel.webview.onDidReceiveMessage((message: unknown) =>
+      this.receiveMessage(panel, message),
+    );
+  }
+  private receiveMessage(panel: vscode.WebviewPanel, input: unknown) {
+    const parsed = webviewMessageSchema.safeParse(input);
+    if (!parsed.success) return;
+    const message = parsed.data;
+    if (this.doomActive) {
+      if (message.type === "EXIT_DOOM") this.restorePlan(panel);
+      return;
+    }
+    switch (message.type) {
+      case "AI_ANALYZE":
+      case "AI_CANCEL":
+      case "RUN_ACTUAL":
+      case "CANCEL_ACTUAL":
+      case "EXPORT_ACTUAL":
         this.assist(message);
-        return;
-      }
-      if (message.type === "AI_SETTINGS") {
-        void vscode.commands.executeCommand("dbtuna.aiAssistance");
-        return;
-      }
-      if (message.type === "WEBVIEW_READY") {
+        break;
+      case "WEBVIEW_READY":
         this.ready = true;
         if (this.state) void panel.webview.postMessage(this.state);
-      } else if (message.type === "EXPORT_PLAN")
+        break;
+      case "AI_SETTINGS":
+        void vscode.commands.executeCommand("dbtuna.aiAssistance");
+        break;
+      case "EXPORT_PLAN":
         void vscode.commands.executeCommand("dbtuna.exportPlan");
-      else if (message.type === "IMPORT_PLAN")
+        break;
+      case "IMPORT_PLAN":
         void vscode.commands.executeCommand("dbtuna.importPlan");
-      else if (message.type === "LOAD_SAMPLE")
+        break;
+      case "LOAD_SAMPLE":
         void vscode.commands.executeCommand("dbtuna.loadSamplePlan");
-      else if (message.type === "CANCEL_BATCH") this.cancel();
-    });
+        break;
+      case "CANCEL_BATCH":
+        this.cancel();
+        break;
+    }
+  }
+  private restorePlan(panel: vscode.WebviewPanel) {
+    this.doomActive = false;
+    this.ready = false;
+    this.renderPlan(panel);
   }
   private renderPlan(panel: vscode.WebviewPanel) {
     const root = vscode.Uri.joinPath(this.context.extensionUri, "dist");
@@ -108,6 +121,25 @@ export class PanelManager implements vscode.Disposable {
     this.doomActive = true;
     this.ready = false;
     this.cancel();
+    this.disableExecution();
+    const panel = this.panel!;
+    const root = vscode.Uri.joinPath(this.context.extensionUri, "dist");
+    panel.webview.html = doomHtml({
+      cspSource: panel.webview.cspSource,
+      root: panel.webview
+        .asWebviewUri(vscode.Uri.joinPath(root, "doom"))
+        .toString(),
+      script: panel.webview
+        .asWebviewUri(vscode.Uri.joinPath(root, "doom.js"))
+        .toString(),
+      style: panel.webview
+        .asWebviewUri(vscode.Uri.joinPath(root, "doom.css"))
+        .toString(),
+      nonce: randomBytes(24).toString("base64"),
+    });
+    panel.reveal(vscode.ViewColumn.Beside, false);
+  }
+  private disableExecution() {
     const disableRun = (plan: QueryPlan) => {
       plan.application.snapshotId = crypto.randomUUID();
       plan.application.executionAvailable = false;
@@ -135,22 +167,6 @@ export class PanelManager implements vscode.Disposable {
       this.state = { type: "BATCH_LOADED", payload: this.batch };
     } else if (this.plan)
       this.state = { type: "PLAN_LOADED", payload: this.plan };
-    const panel = this.panel!;
-    const root = vscode.Uri.joinPath(this.context.extensionUri, "dist");
-    panel.webview.html = doomHtml({
-      cspSource: panel.webview.cspSource,
-      root: panel.webview
-        .asWebviewUri(vscode.Uri.joinPath(root, "doom"))
-        .toString(),
-      script: panel.webview
-        .asWebviewUri(vscode.Uri.joinPath(root, "doom.js"))
-        .toString(),
-      style: panel.webview
-        .asWebviewUri(vscode.Uri.joinPath(root, "doom.css"))
-        .toString(),
-      nonce: randomBytes(24).toString("base64"),
-    });
-    panel.reveal(vscode.ViewColumn.Beside, false);
   }
   post(message: ExtensionToWebview) {
     if (this.ready && !this.doomActive)
@@ -158,14 +174,9 @@ export class PanelManager implements vscode.Disposable {
   }
   send(message: ExtensionToWebview) {
     if (!this.panel) this.open();
-    if (this.doomActive) {
-      this.doomActive = false;
-      this.ready = false;
-      this.renderPlan(this.panel!);
-    }
+    if (this.doomActive) this.restorePlan(this.panel!);
     this.state = message;
-    if (this.ready && !this.doomActive)
-      void this.panel?.webview.postMessage(message);
+    this.post(message);
   }
   show(plan: QueryPlan) {
     this.batch = undefined;

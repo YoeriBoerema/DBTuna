@@ -2,6 +2,22 @@
 
 Published downloads are available in [GitHub Releases](https://github.com/YoeriBoerema/DBTuna/releases). Version numbers in the source can be ahead of published VSIX files.
 
+## 0.8.3
+
+[Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.8.3)
+
+Add connection management directly to the Database Explorer and simplify the implementation across the extension.
+
+- Right-click a connection to modify, test or remove it. Removal confirms before deleting the profile and stored password.
+- Use concise connection menu labels without the DBTuna prefix.
+- Separate relationship rendering, layout, routing and asynchronous lifecycle handling into focused modules.
+- Simplify execution authorization, metadata tree construction, SQL Server and Oracle normalization, and analysis rule evaluation while preserving behavior.
+- Add regressions for authorization races, connection actions, native metrics and relationship dragging/routing.
+
+Validation: 177 unit tests, eleven browser suites, TypeScript, lint, formatting, builds and isolated VS Code activation passed. Live PostgreSQL 18.4, SQL Server 2022 and Oracle 23.26.3 suites passed (15 tests). Normalized plans and analysis matched the pre-refactor fixture baseline.
+
+Install the attached VSIX using **Extensions: Install from VSIX...**, then reload VS Code.
+
 ## 0.8.1
 
 [Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.8.1)

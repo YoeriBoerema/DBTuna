@@ -2,7 +2,7 @@
   "name": "dbtuna",
   "displayName": "DBTuna",
   "description": "Inspect PostgreSQL, SQL Server and Oracle execution plans beside your SQL.",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "packageManager": "pnpm@11.25.0",
   "publisher": "dbtuna-local",
   "license": "SEE LICENSE IN LICENSE",
@@ -75,7 +75,7 @@
       },
       {
         "command": "dbtuna.visualizeRelationships",
-        "title": "DBTuna: Visualize Table Relationships",
+        "title": "Visualize Table Relationships",
         "icon": "$(type-hierarchy)"
       },
       {
@@ -127,6 +127,18 @@
         "command": "dbtuna.refreshExplorer",
         "title": "DBTuna: Refresh Database Explorer",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "dbtuna.modifyConnection",
+        "title": "Modify Connection"
+      },
+      {
+        "command": "dbtuna.testConnection",
+        "title": "Test Connection"
+      },
+      {
+        "command": "dbtuna.removeConnection",
+        "title": "Remove Connection"
       }
     ],
     "menus": {
@@ -180,11 +192,38 @@
           "command": "dbtuna.visualizeRelationships",
           "when": "view == dbtuna.databaseExplorer && viewItem == dbtuna.database",
           "group": "inline"
+        },
+        {
+          "command": "dbtuna.modifyConnection",
+          "when": "view == dbtuna.databaseExplorer && viewItem == dbtuna.database",
+          "group": "connection@1"
+        },
+        {
+          "command": "dbtuna.testConnection",
+          "when": "view == dbtuna.databaseExplorer && viewItem == dbtuna.database",
+          "group": "connection@2"
+        },
+        {
+          "command": "dbtuna.removeConnection",
+          "when": "view == dbtuna.databaseExplorer && viewItem == dbtuna.database",
+          "group": "connection@3"
         }
       ],
       "commandPalette": [
         {
           "command": "dbtuna.visualizeRelationships",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.modifyConnection",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.testConnection",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.removeConnection",
           "when": "false"
         }
       ]

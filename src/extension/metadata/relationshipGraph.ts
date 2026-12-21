@@ -28,6 +28,11 @@ export interface RelationshipGraph {
   tables: DiagramTable[];
   relationships: DiagramRelationship[];
 }
+
+function tableId(schema: string, name: string) {
+  return JSON.stringify([schema, name]);
+}
+
 export function relationshipGraph(
   schema: string,
   tables: MetadataEntry[],
@@ -35,42 +40,46 @@ export function relationshipGraph(
 ): RelationshipGraph {
   const nodes = new Map<string, DiagramTable>();
   const edges = new Map<string, DiagramRelationship>();
-  const table = (owner: string, name: string) => {
-    const id = JSON.stringify([owner, name]);
-    if (!nodes.has(id))
-      nodes.set(id, {
+  const getTable = (owner: string, name: string): DiagramTable => {
+    const id = tableId(owner, name);
+    let table = nodes.get(id);
+    if (!table) {
+      table = {
         id,
         schema: owner,
         name,
         columns: [],
         external: owner !== schema,
-      });
-    return nodes.get(id)!;
+      };
+      nodes.set(id, table);
+    }
+    return table;
   };
-  for (const entry of tables) table(schema, entry.name);
+  for (const entry of tables) getTable(schema, entry.name);
   for (const entry of rows) {
     const row = relationship.parse(JSON.parse(entry.detail));
     // Only diagram relationships belonging to tables in the visible schema listing.
-    const source = nodes.get(JSON.stringify([schema, row.table]));
+    const source = nodes.get(tableId(schema, row.table));
     if (!source || source.external) continue;
-    const target = table(row.targetSchema, row.targetTable);
+    const target = getTable(row.targetSchema, row.targetTable);
     if (!source.columns.includes(row.column)) source.columns.push(row.column);
     if (!target.columns.includes(row.targetColumn))
       target.columns.push(row.targetColumn);
     const id = JSON.stringify([source.id, entry.name]);
-    if (!edges.has(id))
-      edges.set(id, {
+    let edge = edges.get(id);
+    if (!edge) {
+      edge = {
         id,
         name: entry.name,
         source: source.id,
         target: target.id,
         columns: [],
         columnPairs: [],
-      });
-    edges.get(id)!.columns.push(`${row.column} → ${row.targetColumn}`);
-    edges
-      .get(id)!
-      .columnPairs.push({ source: row.column, target: row.targetColumn });
+      };
+      edges.set(id, edge);
+    }
+    edge.columns.push(`${row.column} → ${row.targetColumn}`);
+    edge.columnPairs.push({ source: row.column, target: row.targetColumn });
   }
   if (nodes.size > 2000)
     throw Error(
@@ -93,8 +102,8 @@ export function databaseRelationshipGraph(
   schemas: SchemaRelationships[],
 ): RelationshipGraph {
   const visible = new Set(
-    schemas.flatMap((s) =>
-      s.tables.map((t) => JSON.stringify([s.schema, t.name])),
+    schemas.flatMap((schema) =>
+      schema.tables.map((table) => tableId(schema.schema, table.name)),
     ),
   );
   const tables = new Map<string, DiagramTable>();

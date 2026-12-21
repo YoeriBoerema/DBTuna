@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { clientConfig, withClient } from "./postgresClient";
 import { testSqlServer } from "./sqlServerClient";
 import { testOracle } from "./oracleClient";
+import { UserFacingError } from "../../../packages/plan-core/src/errors";
 import type { Profile } from "./profile";
 import { ProfileRepository } from "./profileRepository";
 import { configureConnection } from "./connectionWizard";
@@ -72,23 +73,52 @@ export class ConnectionManager {
       "Remove Connection",
     ]);
     if (action === "Update Connection") return this.edit(p);
-    if (action === "Test Connection") {
-      if (!vscode.workspace.isTrusted)
-        throw Error("Trust the workspace first.");
-      if (p.type === "sqlserver")
-        await testSqlServer(p, await this.password(p));
-      else if (p.type === "oracle") await testOracle(p, await this.password(p));
-      else
-        await withClient(await this.config(p), async (c) => {
-          await c.query("SELECT 1");
-        });
-      void vscode.window.showInformationMessage(
-        "DBTuna: Connection succeeded.",
-      );
+    if (action === "Test Connection") return this.test(p);
+    if (action === "Remove Connection") return this.remove(p);
+  }
+  fromExplorer(node: unknown): Profile {
+    if (
+      node &&
+      typeof node === "object" &&
+      "kind" in node &&
+      node.kind === "schemas" &&
+      "profile" in node
+    ) {
+      const profile = node.profile;
+      if (profile && typeof profile === "object" && "id" in profile) {
+        const current = this.profiles().find((item) => item.id === profile.id);
+        if (current) return current;
+      }
     }
-    if (action === "Remove Connection") {
-      await this.repository.remove(p);
-      this.changed.fire();
-    }
+    throw new UserFacingError(
+      "This connection is no longer available. Refresh the Database Explorer.",
+    );
+  }
+  async test(profile: Profile) {
+    if (!vscode.workspace.isTrusted)
+      throw new UserFacingError("Trust the workspace first.");
+    if (profile.type === "sqlserver")
+      await testSqlServer(profile, await this.password(profile));
+    else if (profile.type === "oracle")
+      await testOracle(profile, await this.password(profile));
+    else
+      await withClient(await this.config(profile), async (client) => {
+        await client.query("SELECT 1");
+      });
+    void vscode.window.showInformationMessage("DBTuna: Connection succeeded.");
+  }
+  async remove(profile: Profile) {
+    const confirmed = await vscode.window.showWarningMessage(
+      'Remove connection "' + profile.name + '"?',
+      {
+        modal: true,
+        detail:
+          "This removes the saved connection and its password from DBTuna.",
+      },
+      "Remove",
+    );
+    if (confirmed !== "Remove") return;
+    await this.repository.remove(profile);
+    this.changed.fire();
   }
 }

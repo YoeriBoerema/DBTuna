@@ -47,26 +47,34 @@ export async function activate(context: vscode.ExtensionContext) {
     execution?.reset();
   };
   const panels = new PanelManager(context, cancel, (message) => {
-    if (message.type === "EXPORT_ACTUAL")
-      void execution
-        .export(message.planId)
-        .catch(() =>
-          vscode.window.showErrorMessage(
-            "DBTuna: Could not export actual plan.",
-          ),
-        );
-    if (message.type === "RUN_ACTUAL")
-      void execution.run(message.planId, message.requestId);
-    if (message.type === "CANCEL_ACTUAL") execution.cancel(message.requestId);
-    if (message.type === "AI_ANALYZE") void assistance?.analyze(message);
-    if (message.type === "AI_CANCEL") assistance?.cancel(message.requestId);
+    switch (message.type) {
+      case "EXPORT_ACTUAL":
+        void execution
+          .export(message.planId)
+          .catch(() =>
+            vscode.window.showErrorMessage(
+              "DBTuna: Could not export actual plan.",
+            ),
+          );
+        break;
+      case "RUN_ACTUAL":
+        void execution.run(message.planId, message.requestId);
+        break;
+      case "CANCEL_ACTUAL":
+        execution.cancel(message.requestId);
+        break;
+      case "AI_ANALYZE":
+        void assistance?.analyze(message);
+        break;
+      case "AI_CANCEL":
+        assistance?.cancel(message.requestId);
+        break;
+    }
   });
   const execution = new ExecutionManager(
     connections,
     (message) => panels.post(message),
-    (id) =>
-      panels.plan?.id === id ||
-      !!panels.batch?.items.some((item) => item.plan?.id === id),
+    (id) => !!panels.findPlan(id),
     {
       trusted: () => vscode.workspace.isTrusted,
       confirm: async ({ profile, sql, kind }) => {
@@ -98,32 +106,31 @@ export async function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(execution);
   const ai = new AiAssistance(
     context,
-    (id) =>
-      panels.plan?.id === id
-        ? panels.plan
-        : panels.batch?.items.find((item) => item.plan?.id === id)?.plan ||
-          execution.findActual(id),
+    (id) => panels.findPlan(id) || execution.findActual(id),
     (message) => panels.post(message),
   );
   const assistance = ai;
   context.subscriptions.push(ai);
   context.subscriptions.push({ dispose: cancel });
   context.subscriptions.push(panels);
-  const command = (id: string, fn: () => unknown) =>
+  const command = (id: string, fn: (node?: unknown) => unknown) =>
     context.subscriptions.push(
-      vscode.commands.registerCommand("dbtuna." + id, async () => {
-        try {
-          return await fn();
-        } catch (e) {
-          const message = safeErrorMessage(
-            e,
-            "Operation failed. Check input, connection settings and permissions.",
-          );
-          void vscode.window.showErrorMessage("DBTuna: " + message);
-          if (id === "explainQuery")
-            panels.send({ type: "PLAN_ERROR", message });
-        }
-      }),
+      vscode.commands.registerCommand(
+        "dbtuna." + id,
+        async (node?: unknown) => {
+          try {
+            return await fn(node);
+          } catch (e) {
+            const message = safeErrorMessage(
+              e,
+              "Operation failed. Check input, connection settings and permissions.",
+            );
+            void vscode.window.showErrorMessage("DBTuna: " + message);
+            if (id === "explainQuery")
+              panels.send({ type: "PLAN_ERROR", message });
+          }
+        },
+      ),
     );
   command("doom", () => panels.showDoom());
   command("aiAssistance", () => ai.menu());
@@ -137,6 +144,15 @@ export async function activate(context: vscode.ExtensionContext) {
   command("addConnection", () => connections.edit());
   command("selectConnection", () => connections.choose());
   command("manageConnections", () => connections.manage());
+  command("modifyConnection", (node) =>
+    connections.edit(connections.fromExplorer(node)),
+  );
+  command("testConnection", (node) =>
+    connections.test(connections.fromExplorer(node)),
+  );
+  command("removeConnection", (node) =>
+    connections.remove(connections.fromExplorer(node)),
+  );
   const explain = new ExplainCoordinator(
     connections,
     panels,

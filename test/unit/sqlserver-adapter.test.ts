@@ -268,3 +268,59 @@ test("statement splitting enforces the operator budget across the entire native 
     /1000 operators/,
   );
 });
+
+test("operator mapping preserves child order, local properties and runtime counter scopes", () => {
+  const source = `<ShowPlanXML FutureBuild="preserved">
+    <BatchSequence><Batch><Statements><StmtSimple><QueryPlan>
+      <RelOp PhysicalOp="Nested Loops" EstimateRows="0" FutureAttribute="native">
+        <RunTimeInformation>
+          <RunTimeCountersPerThread Thread="0" ActualRows="0" ActualExecutions="2" ActualCPUms="4" ActualElapsedms="6"/>
+          <RunTimeCountersPerThread Thread="1" ActualExecutions="3" ActualCPUms="7" ActualElapsedms="9"/>
+        </RunTimeInformation>
+        <NestedLoops><FutureElement>retained</FutureElement>
+          <RelOp PhysicalOp="Index Seek"><IndexScan><Object Table="first" Index="idx"/></IndexScan>
+            <RunTimeInformation><RunTimeCountersPerThread ActualRows="0" ActualExecutions="1"/></RunTimeInformation>
+          </RelOp>
+          <RelOp PhysicalOp="Table Scan"><TableScan><Object Table="second"/></TableScan></RelOp>
+        </NestedLoops>
+      </RelOp>
+    </QueryPlan></StmtSimple></Statements></Batch></BatchSequence>
+  </ShowPlanXML>`;
+  const adapter = new SqlServerAdapter();
+  const plan = adapter.parse(source);
+  const [parent, first, second] = plan.nodes;
+  assert.deepEqual(
+    plan.nodes.map((node) => [node.id, node.nativeType]),
+    [
+      ["0", "Nested Loops"],
+      ["1", "Index Seek"],
+      ["2", "Table Scan"],
+    ],
+  );
+  assert.deepEqual(
+    plan.edges.map((edge) => edge.target),
+    ["1", "2"],
+  );
+  assert.equal(parent.object, undefined);
+  assert.equal(parent.estimates?.rows, 0);
+  assert.deepEqual(parent.actuals, {
+    rows: undefined,
+    loops: 5,
+    rowsScope: "total",
+    elapsedTimeMs: 9,
+    cpuTimeMs: 11,
+  });
+  assert.equal(first.object?.relation, "first");
+  assert.equal(first.actuals?.rows, 0);
+  assert.equal(second.object?.relation, "second");
+  assert.equal(second.actuals, undefined);
+  assert.equal(parent.properties.FutureAttribute, "native");
+  assert.deepEqual(parent.properties.NestedLoops, {
+    FutureElement: "retained",
+  });
+  assert.equal(plan.metadata.FutureBuild, "preserved");
+  assert.throws(
+    () => adapter.parse(source.replace('ActualCPUms="7"', 'ActualCPUms="-1"')),
+    /Invalid actual SQL Server metric/,
+  );
+});

@@ -24,13 +24,16 @@ type ActualCollector = (
   sql: string,
   signal: AbortSignal,
 ) => Promise<{ raw: unknown; version?: string }>;
+type ExecutionBinding = {
+  plan: QueryPlan;
+  profile: Profile;
+  batchSql?: string;
+};
+type PreparedQuery = ReturnType<typeof executionQuery>;
 const collectActual: ActualCollector = (profile, password, sql, signal) =>
   databaseConnector(profile.type).collectActual(profile, password, sql, signal);
 export class ExecutionManager {
-  private bindings = new Map<
-    string,
-    { plan: QueryPlan; profile: Profile; batchSql?: string }
-  >();
+  private bindings = new Map<string, ExecutionBinding>();
   private actuals = new Map<string, QueryPlan>();
   private seenRequests = new Set<string>();
   private active?: { id: string; abort: AbortController };
@@ -72,6 +75,83 @@ export class ExecutionManager {
     if (!plan || !this.isCurrent(planId)) return;
     await this.platform.exportPlan(plan);
   }
+  private requireTrust() {
+    if (!this.platform.trusted())
+      throw new UserFacingError("Trust the workspace before executing SQL.");
+  }
+  private requireBinding(planId: string, expected?: ExecutionBinding) {
+    const binding = this.bindings.get(planId);
+    if (
+      !binding ||
+      (expected && binding !== expected) ||
+      !this.isCurrent(planId)
+    )
+      throw new UserFacingError(
+        "Run Explain again to enable execution on this live connection.",
+      );
+    return binding;
+  }
+  private requireCurrentProfile(
+    binding: ExecutionBinding,
+    changedMessage: string,
+  ) {
+    const profile = this.connections
+      .profiles()
+      .find((profile) => profile.id === binding.profile.id);
+    if (!profile || !sameConnection(profile, binding.profile))
+      throw new UserFacingError(changedMessage);
+    return profile;
+  }
+  private assertStillAuthorized(
+    planId: string,
+    binding: ExecutionBinding,
+    query: PreparedQuery,
+    signal: AbortSignal,
+  ) {
+    if (signal.aborted)
+      throw new UserFacingError("Execution cancelled before starting.");
+    this.requireTrust();
+    this.requireBinding(planId, binding);
+    this.requireCurrentProfile(
+      binding,
+      "The connection changed. Run Explain again.",
+    );
+    const prepared = executionQuery(binding.plan, binding.batchSql);
+    if (prepared.sql !== query.sql || prepared.kind !== query.kind)
+      throw new UserFacingError("The query changed. Run Explain again.");
+  }
+  private prepareActualPlan(
+    result: Awaited<ReturnType<ActualCollector>>,
+    details: {
+      estimated: QueryPlan;
+      profile: Profile;
+      kind: PreparedQuery["kind"];
+      id: string;
+      elapsedMs: number;
+    },
+    signal: AbortSignal,
+  ) {
+    const { estimated, profile, kind, id, elapsedMs } = details;
+    const actual = databaseConnector(profile.type).selectActual(
+      result.raw,
+      estimated,
+      kind,
+    );
+    if (signal.aborted) throw new UserFacingError("Execution cancelled.");
+    if (!actual.nodes.some((node) => node.actuals))
+      throw new UserFacingError(
+        "Query ran but no actual runtime counters were returned.",
+      );
+    actual.id = id;
+    actual.query = estimated.query;
+    actual.application.planKind = "actual";
+    actual.application.clientElapsedMs = elapsedMs;
+    actual.application.connectionLabel = profile.name;
+    actual.source.capturedAt = new Date().toISOString();
+    if (result.version) actual.database.version = result.version;
+    validate(actual);
+    return actual;
+  }
   async run(planId: string, requestId: string) {
     if (this.seenRequests.has(requestId)) return;
     this.seenRequests.add(requestId);
@@ -91,76 +171,44 @@ export class ExecutionManager {
     const notify = (change: ExecutionOutcome) =>
       this.notify({ type: "EXECUTION_RESULT", planId, requestId, ...change });
     try {
-      if (!this.platform.trusted())
-        throw new UserFacingError("Trust the workspace before executing SQL.");
-      const binding = this.bindings.get(planId);
-      if (!binding || !this.isCurrent(planId))
-        throw new UserFacingError(
-          "Run Explain again to enable execution on this live connection.",
-        );
-      const current = this.connections
-        .profiles()
-        .find((profile) => profile.id === binding.profile.id);
-      if (!current || !sameConnection(current, binding.profile))
-        throw new UserFacingError(
-          "The connection changed. Run Explain again before executing.",
-        );
-      const { sql, kind } = executionQuery(binding.plan, binding.batchSql);
-      const check = () => {
-        if (abort.signal.aborted)
-          throw new UserFacingError("Execution cancelled before starting.");
-        if (!this.platform.trusted())
-          throw new UserFacingError(
-            "Trust the workspace before executing SQL.",
-          );
-        if (this.bindings.get(planId) !== binding || !this.isCurrent(planId))
-          throw new UserFacingError(
-            "Run Explain again to enable execution on this live connection.",
-          );
-        const fresh = this.connections
-          .profiles()
-          .find((profile) => profile.id === current.id);
-        if (!fresh || !sameConnection(fresh, binding.profile))
-          throw new UserFacingError(
-            "The connection changed. Run Explain again.",
-          );
-        const prepared = executionQuery(binding.plan, binding.batchSql);
-        if (prepared.sql !== sql || prepared.kind !== kind)
-          throw new UserFacingError("The query changed. Run Explain again.");
-      };
+      this.requireTrust();
+      const binding = this.requireBinding(planId);
+      const profile = this.requireCurrentProfile(
+        binding,
+        "The connection changed. Run Explain again before executing.",
+      );
+      const query = executionQuery(binding.plan, binding.batchSql);
       if (
-        !(await this.platform.confirm({ profile: { ...current }, sql, kind }))
+        !(await this.platform.confirm({ profile: { ...profile }, ...query }))
       ) {
         notify({ status: "cancelled", error: "Execution was not approved." });
         return;
       }
-      check();
-      const password = await this.connections.password(current);
-      check();
+      // Both user confirmation and secret retrieval can outlive the displayed plan.
+      this.assertStillAuthorized(planId, binding, query, abort.signal);
+      const password = await this.connections.password(profile);
+      this.assertStillAuthorized(planId, binding, query, abort.signal);
       notify({ status: "running" });
       const start = Date.now();
       started = true;
-      const result = await this.collect(current, password, sql, abort.signal);
-      const elapsedMs = Date.now() - start;
-      const actual = databaseConnector(current.type).selectActual(
-        result.raw,
-        binding.plan,
-        kind,
+      const result = await this.collect(
+        profile,
+        password,
+        query.sql,
+        abort.signal,
       );
-      if (abort.signal.aborted)
-        throw new UserFacingError("Execution cancelled.");
-      if (!actual.nodes.some((node) => node.actuals))
-        throw new UserFacingError(
-          "Query ran but no actual runtime counters were returned.",
-        );
-      actual.id = planId + ":actual:" + requestId;
-      actual.query = binding.plan.query;
-      actual.application.planKind = "actual";
-      actual.application.clientElapsedMs = elapsedMs;
-      actual.application.connectionLabel = current.name;
-      actual.source.capturedAt = new Date().toISOString();
-      if (result.version) actual.database.version = result.version;
-      validate(actual);
+      const elapsedMs = Date.now() - start;
+      const actual = this.prepareActualPlan(
+        result,
+        {
+          estimated: binding.plan,
+          profile,
+          kind: query.kind,
+          id: `${planId}:actual:${requestId}`,
+          elapsedMs,
+        },
+        abort.signal,
+      );
       this.actuals.set(planId, actual);
       notify({ status: "complete", actualPlan: actual, elapsedMs });
     } catch (error) {
