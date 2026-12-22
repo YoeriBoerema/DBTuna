@@ -372,6 +372,68 @@ test("result runs close all previous native tabs before revealing new tabs and r
   });
   await wait();
   assert.deepEqual(JSON.parse(exports[0].toString()).rows, [["1004", "v1004"]]);
+  receive[0]({
+    type: "COPY",
+    requestId: "cached",
+    rows: [],
+    columns: [0, 1],
+    headers: true,
+  });
+  await wait();
+  assert.equal(clipboard, "id\tvalue");
+  receive[0]({
+    type: "EXPORT",
+    requestId: "cached",
+    format: "csv",
+    selection: { rows: [], columns: [0], headers: true },
+  });
+  await wait();
+  assert.equal(exports.at(-1)?.toString(), '"id"');
+  receive[0]({
+    type: "EXPORT",
+    requestId: "cached",
+    format: "json",
+    selection: { rows: [2, 1], columns: [1], headers: true },
+  });
+  await wait();
+  assert.deepEqual(JSON.parse(exports.at(-1)!.toString()), {
+    columns: ["value"],
+    columnTypes: ["text"],
+    rows: [["v2"], ["v1"]],
+  });
+  receive[0]({
+    type: "EXPORT",
+    requestId: "cached",
+    format: "csv",
+    selection: { rows: [2, 1], columns: [1], headers: false },
+  });
+  await wait();
+  assert.equal(exports.at(-1)?.toString(), '"v2"\r\n"v1"');
+  const exportCount = exports.length;
+  receive[0]({
+    type: "EXPORT",
+    requestId: "cached",
+    format: "csv",
+    selection: { rows: [], columns: [199], headers: true },
+  });
+  await wait();
+  assert.equal(
+    exports.length,
+    exportCount,
+    "invalid selection must not export data",
+  );
+  receive[0]({
+    type: "EXPORT",
+    requestId: "cached",
+    format: "csv",
+    selection: { rows: [1, 1], columns: [0], headers: true },
+  });
+  await wait();
+  assert.equal(
+    exports.length,
+    exportCount,
+    "duplicate row indices must not expand the export beyond retained data",
+  );
   await results.update({ requestId: "after-cached", status: "running" });
   assert.equal(
     retained.resultData.get(id),

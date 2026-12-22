@@ -95,9 +95,6 @@ section + section {
 [role="tab"][aria-selected="true"] {
   border-bottom: 2px solid var(--vscode-focusBorder);
 }
-.plan-link {
-  margin-bottom: 8px;
-}
 html,
 body,
 #root {
@@ -188,8 +185,25 @@ thead th {
 .resize-handle:focus {
   background: var(--vscode-focusBorder, #3794ff);
 }
-td.selected {
-  background: var(--vscode-editor-selectionBackground, #264f78);
+/* Keep the foreground/background paired: editor selection tokens may omit
+   a foreground and become unreadable against the grid's inherited text. */
+td.selected,
+th.selected,
+.result-data ::selection {
+  background: #264f78;
+  color: #fff;
+}
+td.selected mark {
+  background: transparent;
+  color: inherit;
+}
+@media (forced-colors: active) {
+  td.selected,
+  th.selected,
+  .result-data ::selection {
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 .spacer {
   padding: 0;
@@ -237,4 +251,21 @@ mark {
   font: var(--vscode-editor-font-size, 13px)
     var(--vscode-editor-font-family, monospace);
   white-space: pre;
+}
+
+.column-select {
+  width: calc(100% - 32px);
+  border: 0;
+  padding: 3px 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.column-sort {
+  width: 26px;
+  padding: 3px 2px;
+  margin-right: 6px;
 }

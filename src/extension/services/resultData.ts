@@ -236,6 +236,7 @@ export function delimited(
   columns: string[],
   rows: (string | null)[][],
   separator = ",",
+  includeHeaders = true,
 ) {
   const quote = (value: string | null) => {
     if (value === null) return separator === "," ? "" : "NULL";
@@ -243,7 +244,7 @@ export function delimited(
       ? '"' + value.replaceAll('"', '""') + '"'
       : value.replaceAll("\t", " ").replaceAll("\r", " ").replaceAll("\n", " ");
   };
-  return [columns, ...rows]
+  return (includeHeaders ? [columns, ...rows] : rows)
     .map((row) => row.map(quote).join(separator))
     .join("\r\n");
 }

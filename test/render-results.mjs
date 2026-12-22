@@ -84,6 +84,77 @@ try {
       .count(),
     0,
   );
+  // A theme can supply a white selection background without a foreground.
+  // Selected cells must remain readable for ordinary/NULL/search-marked text.
+  await page.getByRole("cell", { name: "NULL", exact: true }).click();
+  const contrast = async () =>
+    page
+      .locator("td.selected")
+      .first()
+      .evaluate((element) => {
+        const style = getComputedStyle(element);
+        const luminance = (color) => {
+          const values = color
+            .match(/[\d.]+/g)
+            .slice(0, 3)
+            .map(Number)
+            .map((value) => {
+              const channel = value / 255;
+              return channel <= 0.04045
+                ? channel / 12.92
+                : ((channel + 0.055) / 1.055) ** 2.4;
+            });
+          return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+        };
+        const foreground = luminance(style.color),
+          background = luminance(style.backgroundColor);
+        return (
+          (Math.max(foreground, background) + 0.05) /
+          (Math.min(foreground, background) + 0.05)
+        );
+      });
+  for (const [background, foreground] of [
+    ["#181c25", "#dee6f4"],
+    ["#ffffff", "#222222"],
+  ]) {
+    await page.evaluate(
+      ({ background, foreground }) => {
+        document.documentElement.style.setProperty(
+          "--vscode-editor-background",
+          background,
+        );
+        document.documentElement.style.setProperty(
+          "--vscode-editor-foreground",
+          foreground,
+        );
+        document.documentElement.style.setProperty(
+          "--vscode-editor-selectionBackground",
+          "#ffffff",
+        );
+      },
+      { background, foreground },
+    );
+    assert.ok(
+      (await contrast()) >= 4.5,
+      "selected NULL must meet normal-text contrast in light and dark themes",
+    );
+  }
+  await page.emulateMedia({ forcedColors: "active" });
+  assert.ok(
+    (await contrast()) >= 4.5,
+    "selected text must remain readable in forced colors",
+  );
+  await page.emulateMedia({ forcedColors: "none" });
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty(
+      "--vscode-editor-background",
+      "#181c25",
+    );
+    document.documentElement.style.setProperty(
+      "--vscode-editor-foreground",
+      "#dee6f4",
+    );
+  });
   const gridBox = await page.locator(".grid").boundingBox();
   const footerBox = await page.locator("footer").boundingBox();
   assert.ok(footerBox.y >= gridBox.y + gridBox.height);
@@ -214,6 +285,63 @@ try {
     .getByRole("textbox", { name: "Filter retained rows", exact: true })
     .fill("row 499");
   await page.getByText(/11 matching retained rows/).waitFor();
+  await page.getByRole("checkbox", { name: "Headers", exact: true }).uncheck();
+  await page
+    .getByRole("button", { name: "Select header id", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Select header value", exact: true })
+    .click({ modifiers: ["Shift"] });
+  assert.equal(await page.locator("thead th[aria-selected=true]").count(), 2);
+  await page
+    .getByRole("button", { name: "Copy selection", exact: true })
+    .click();
+  assert.ok(
+    await page.evaluate(() =>
+      window.__messages.some(
+        (message) =>
+          message.type === "COPY" &&
+          message.rows.length === 0 &&
+          message.columns.length === 2 &&
+          message.headers,
+      ),
+    ),
+  );
+  await page
+    .getByRole("button", { name: "Export selection CSV", exact: true })
+    .click();
+  assert.ok(
+    await page.evaluate(() =>
+      window.__messages.some(
+        (message) =>
+          message.type === "EXPORT" &&
+          message.selection?.rows.length === 0 &&
+          message.selection.columns.length === 2 &&
+          message.selection.headers,
+      ),
+    ),
+  );
+  await page
+    .locator("tbody tr")
+    .first()
+    .locator("td")
+    .nth(1)
+    .click({ modifiers: ["Shift"] });
+  await page
+    .getByRole("button", { name: "Export selection CSV", exact: true })
+    .click();
+  assert.ok(
+    await page.evaluate(() =>
+      window.__messages.some(
+        (message) =>
+          message.type === "EXPORT" &&
+          message.selection?.rows[0] === 4999 &&
+          message.selection.columns.length === 2 &&
+          message.selection.headers,
+      ),
+    ),
+  );
+  await page.getByRole("checkbox", { name: "Headers", exact: true }).check();
   const cells = page.locator("tbody tr").first().locator("td");
   await cells.nth(0).click();
   await cells.nth(1).click({ modifiers: ["Shift"] });
@@ -247,7 +375,7 @@ try {
   await page.keyboard.press("ArrowRight");
   assert.ok((await header.boundingBox()).width > oldWidth);
   await page.getByRole("button", { name: "Export CSV", exact: true }).click();
-  await page.getByRole("button", { name: "Export JSON", exact: true }).click();
+
   assert.ok(
     await page.evaluate(() =>
       window.__messages.some(
@@ -291,6 +419,17 @@ try {
   assert.equal(
     await page.getByRole("cell", { name: "stale", exact: true }).count(),
     0,
+  );
+  await page.locator("tbody mark").first().click();
+  assert.ok((await contrast()) >= 4.5);
+  assert.ok(
+    await page
+      .locator("td.selected mark")
+      .evaluate(
+        (element) =>
+          getComputedStyle(element).color ===
+          getComputedStyle(element.parentElement).color,
+      ),
   );
   assert.deepEqual(errors, []);
   console.log(

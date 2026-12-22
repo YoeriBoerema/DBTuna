@@ -38,6 +38,14 @@ const messageSchema = z.discriminatedUnion("type", [
       type: z.literal("EXPORT"),
       requestId: z.string().max(100),
       format: z.enum(["csv", "json"]),
+      selection: z
+        .object({
+          rows: z.array(z.number().int().min(0).max(99999)).max(100000),
+          columns: z.array(z.number().int().min(0).max(199)).min(1).max(200),
+          headers: z.boolean(),
+        })
+        .strict()
+        .optional(),
       filter: z.string().max(1000).default(""),
       column: z.number().int().min(0).max(199).optional(),
       descending: z.boolean().default(false),
@@ -218,18 +226,34 @@ export class QueryResultsView implements vscode.Disposable {
       if (this.exporting) throw Error("Another result export is already open.");
       this.exporting = true;
       try {
-        const indices = resultData.indices(
-          id,
-          message.filter,
-          message.column,
-          message.descending,
+        const indices =
+          message.selection?.rows ??
+          resultData.indices(
+            id,
+            message.filter,
+            message.column,
+            message.descending,
+          );
+        const columns =
+          message.selection?.columns ??
+          stored.columns.map((_column, index) => index);
+        if (
+          new Set(columns).size !== columns.length ||
+          new Set(indices).size !== indices.length ||
+          columns.some((index) => index >= stored.columns.length) ||
+          indices.some((index) => index >= stored.rows.length)
+        )
+          return;
+        const names = columns.map((index) => stored.columns[index]);
+        const types = columns.map((index) => stored.types[index]);
+        const rows = indices.map((index) =>
+          columns.map((col) => stored.rows[index][col]),
         );
-        const rows = indices.map((index) => stored.rows[index]);
         const content =
           message.format === "csv"
-            ? delimited(stored.columns, rows)
+            ? delimited(names, rows, ",", message.selection?.headers ?? true)
             : JSON.stringify(
-                { columns: stored.columns, columnTypes: stored.types, rows },
+                { columns: names, columnTypes: types, rows },
                 null,
                 2,
               );

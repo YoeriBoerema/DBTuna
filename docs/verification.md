@@ -2,6 +2,12 @@
 
 [Documentation](README.md) · [Development](development.md)
 
+## 0.10.1 selection/toolbar verification
+
+The release checks passed formatting, TypeScript, lint, all 200 unit tests, all 12 browser suites and isolated VS Code 1.101.0 activation/reopen checks. Selection contrast checks covered light, dark and forced-color modes. Grid browser checks exercised header-only copying/export, extending selections into filtered/sorted data, and existing paging, selection, inspection and export controls. Host tests verified header-only CSV, selected row/column order, omitted headers and rejection of invalid or duplicate export indices. The pnpm audit reported zero known vulnerabilities at verification time.
+
+This patch changes result presentation and retained-data selection export; database collection paths are unchanged. Live database suites were not rerun for 0.10.1; the 0.10.0 evidence remains below.
+
 ## 0.10.0 execution/grid verification — 22 December 2026
 
 200 unit tests passed, including independent execution/configuration, stale request isolation, one-result-set-per-native-tab routing, asynchronous run reset, retained-data cleanup, exact integer/decimal sorting, clipboard/export formatting, cache limits and paging. The full formatting/type/lint/build/browser/VS Code verification passed; the added decimal/cleanup regression and final metadata changes also passed focused checks and the complete unit suite.

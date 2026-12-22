@@ -24,20 +24,19 @@ function App() {
     return () => window.removeEventListener("message", receive);
   }, []);
   const completed = event?.status === "complete" ? event : undefined;
+  const planAction = completed?.planId ? (
+    <button
+      onClick={() =>
+        api.postMessage({ type: "PLAN", requestId: completed.requestId })
+      }
+    >
+      Show execution plan
+    </button>
+  ) : null;
   return (
     <main>
       {event?.status === "pending" && (
         <p role="status">Waiting for earlier queries…</p>
-      )}
-      {event?.planId && (
-        <button
-          className="plan-link"
-          onClick={() =>
-            api.postMessage({ type: "PLAN", requestId: event.requestId })
-          }
-        >
-          Show execution plan
-        </button>
       )}
       {!event && <p>Run a query to see its results here.</p>}
       {event?.status === "running" && (
@@ -56,13 +55,25 @@ function App() {
           <ResultGrid
             key={completed.requestId + ":" + completed.results.sets[0].dataId}
             event={completed}
+            trailingActions={planAction}
             post={(message) => api.postMessage(message)}
           />
         ) : (
-          <footer role="status">
-            <span>{completed.results.affectedRows ?? 0} rows affected</span>
-            <span>{(completed.elapsedMs / 1000).toFixed(3)} s</span>
-          </footer>
+          <>
+            {planAction && (
+              <div
+                className="grid-tools"
+                role="toolbar"
+                aria-label="Result controls"
+              >
+                {planAction}
+              </div>
+            )}
+            <footer role="status">
+              <span>{completed.results.affectedRows ?? 0} rows affected</span>
+              <span>{(completed.elapsedMs / 1000).toFixed(3)} s</span>
+            </footer>
+          </>
         ))}
       {completed?.results.messages?.length ? (
         <details className="server-messages">

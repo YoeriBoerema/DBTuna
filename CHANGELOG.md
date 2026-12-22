@@ -2,6 +2,16 @@
 
 Published downloads are available in [GitHub Releases](https://github.com/YoeriBoerema/DBTuna/releases). Version numbers in the source can be ahead of published VSIX files.
 
+## 0.10.1
+
+[Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.10.1)
+
+- Keep selected grid values readable with paired foreground/background colors, including NULL values and search matches; use system selection colors in forced-color mode.
+- Select headers as grid cells and extend selections across headers and data using Shift-click, dragging or the keyboard. Copy selected headers or export the selection to CSV; explicitly selected headers are included even when the optional Headers checkbox is off.
+- Keep sorting on a separate arrow button beside each selectable header label.
+- Simplify the result toolbar to CSV exports and place Show execution plan after Export CSV when a plan is available. Remove both JSON export buttons.
+- Validate exported row/column selections, including rejecting duplicate indices that could expand an export beyond retained data.
+
 ## 0.10.0
 
 [Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.10.0)

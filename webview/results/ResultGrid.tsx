@@ -6,9 +6,11 @@ const HEIGHT = 28;
 export function ResultGrid({
   event,
   post,
+  trailingActions,
 }: {
   event: Complete;
   post: (message: unknown) => void;
+  trailingActions?: React.ReactNode;
 }) {
   const set = event.results.sets[0];
   const [rows, setRows] = useState<Row[]>(set.rows),
@@ -141,21 +143,34 @@ export function ResultGrid({
       anchor: extend && old ? old.anchor : [row, col],
       end: [row, col],
     }));
-  const copy = () => {
+  const selectedCells = () => {
     if (!range) return;
     const selected = local
-      .slice(range.r1, range.r2 + 1)
+      .slice(Math.max(0, range.r1), range.r2 + 1)
       .map((item) => indices[item.index]);
-    post({
-      type: "COPY",
-      requestId: event.requestId,
+    return {
       rows: selected,
       columns: Array.from(
         { length: range.c2 - range.c1 + 1 },
         (_x, i) => range.c1 + i,
       ),
-      headers,
-    });
+      headers: headers || range.r1 < 0,
+    };
+  };
+  const copy = () => {
+    const selected = selectedCells();
+    if (selected)
+      post({ type: "COPY", requestId: event.requestId, ...selected });
+  };
+  const exportSelection = () => {
+    const selected = selectedCells();
+    if (selected)
+      post({
+        type: "EXPORT",
+        requestId: event.requestId,
+        format: "csv",
+        selection: selected,
+      });
   };
   const inspect = (row: number, col: number) => {
     if (set.dataId)
@@ -201,9 +216,9 @@ export function ResultGrid({
     }
     if ((key.ctrlKey || key.metaKey) && key.key.toLowerCase() === "a") {
       key.preventDefault();
-      if (local.length)
+      if (set.columns.length)
         setSelection({
-          anchor: [0, 0],
+          anchor: [-1, 0],
           end: [local.length - 1, set.columns.length - 1],
         });
       return;
@@ -219,7 +234,7 @@ export function ResultGrid({
     if (steps[key.key]) {
       key.preventDefault();
       const step = steps[key.key];
-      const next = Math.max(0, Math.min(local.length - 1, row + step[0]));
+      const next = Math.max(-1, Math.min(local.length - 1, row + step[0]));
       choose(
         next,
         Math.max(0, Math.min(set.columns.length - 1, col + step[1])),
@@ -231,7 +246,7 @@ export function ResultGrid({
       )
         grid.current.scrollTop = next * HEIGHT;
     }
-    if (key.key === "Enter") {
+    if (key.key === "Enter" && row >= 0) {
       key.preventDefault();
       inspect(row, col);
     }
@@ -261,6 +276,9 @@ export function ResultGrid({
         <button disabled={!selection || !set.dataId} onClick={copy}>
           Copy selection
         </button>
+        <button disabled={!selection || !set.dataId} onClick={exportSelection}>
+          Export selection CSV
+        </button>
         <label>
           <input
             type="checkbox"
@@ -284,21 +302,7 @@ export function ResultGrid({
         >
           Export CSV
         </button>
-        <button
-          disabled={!set.dataId}
-          onClick={() =>
-            post({
-              type: "EXPORT",
-              requestId: event.requestId,
-              format: "json",
-              filter,
-              column: sort?.column,
-              descending: sort?.descending ?? false,
-            })
-          }
-        >
-          Export JSON
-        </button>
+        {trailingActions}
       </div>
       {error && <p role="alert">{error}</p>}
       <div
@@ -330,6 +334,20 @@ export function ResultGrid({
                   scope="col"
                   aria-label={name || "(unnamed)"}
                   title={set.columnTypes?.[col]}
+                  className={
+                    range && range.r1 < 0 && col >= range.c1 && col <= range.c2
+                      ? "selected"
+                      : undefined
+                  }
+                  aria-selected={
+                    !!range &&
+                    range.r1 < 0 &&
+                    col >= range.c1 &&
+                    col <= range.c2
+                  }
+                  onMouseEnter={() => {
+                    if (drag.current) choose(-1, col, true);
+                  }}
                   aria-sort={
                     sort?.column === col
                       ? sort.descending
@@ -338,6 +356,25 @@ export function ResultGrid({
                       : "none"
                   }
                 >
+                  <button
+                    className="column-select"
+                    aria-label={"Select header " + (name || "(unnamed)")}
+                    title="Select header; Shift-click or drag to extend the selection"
+                    onMouseDown={(e) => {
+                      choose(-1, col, e.shiftKey);
+                      drag.current = true;
+                      grid.current?.focus();
+                      e.preventDefault();
+                    }}
+                    onClick={(e) => {
+                      if (e.detail === 0) {
+                        choose(-1, col, e.shiftKey);
+                        grid.current?.focus();
+                      }
+                    }}
+                  >
+                    {name || "(unnamed)"}
+                  </button>
                   <button
                     className="column-sort"
                     aria-label={"Sort by " + name}
@@ -349,7 +386,7 @@ export function ResultGrid({
                       }))
                     }
                   >
-                    {name || "(unnamed)"}
+                    {sort?.column === col ? (sort.descending ? "▼" : "▲") : "↕"}
                   </button>
                   <span
                     role="separator"
