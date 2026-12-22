@@ -258,6 +258,7 @@ export const SAMPLE_TABLES = [
 export function identifier(engine, name) {
   if (!/^[a-z][a-z0-9_]*$/.test(name))
     throw Error("Invalid fixed sample identifier.");
+  if (engine === "mysql") return "`" + name + "`";
   return engine === "oracle"
     ? name.toUpperCase()
     : engine === "sqlserver"
@@ -338,6 +339,7 @@ export function tableSelect(engine, table) {
   const columns = table.columns.map((column) => {
     const name = identifier(engine, column.name);
     if (column.type !== "date") return name;
+    if (engine === "mysql") return `DATE_FORMAT(${name}, '%Y-%m-%d')`;
     return engine === "sqlserver"
       ? `CONVERT(char(10), ${name}, 23)`
       : `TO_CHAR(${name}, 'YYYY-MM-DD')`;

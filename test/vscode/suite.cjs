@@ -282,6 +282,120 @@ exports.run = async () => {
   } finally {
     retained.dispose();
   }
+
+  if (process.env.DBTUNA_MYSQL_VSCODE === "1") {
+    const password = process.env.DBTUNA_MYSQL_TEST_PASSWORD;
+    assert.ok(password);
+    const mysql = require("mysql2/promise");
+    const port = 55442 + Number(process.env.DBTUNA_TEST_PORT_OFFSET || 0);
+    const db = await mysql.createConnection({
+      host: "127.0.0.1",
+      port,
+      user: "dbtuna",
+      password,
+      database: "dbtuna_integration",
+    });
+    const originalInput = vscode.window.showInputBox,
+      originalPick = vscode.window.showQuickPick;
+    const originalWarning = vscode.window.showWarningMessage,
+      originalError = vscode.window.showErrorMessage;
+    const errors = [];
+    const config = vscode.workspace.getConfiguration("dbtuna");
+    const previousStatistics = config.inspect(
+      "collectLiveStatistics",
+    )?.globalValue;
+    const planTabs = () =>
+      vscode.window.tabGroups.all.flatMap((group) =>
+        group.tabs.filter((tab) => tab.label === "DBTuna · Execution plan"),
+      ).length;
+    const initialPlanTabs = planTabs();
+    let saved = false;
+    try {
+      await config.update(
+        "collectLiveStatistics",
+        true,
+        vscode.ConfigurationTarget.Global,
+      );
+      vscode.window.showQuickPick = async (items) =>
+        items.find(
+          (item) => item?.value === "mysql" || item?.value === "disable",
+        ) || items[0];
+      vscode.window.showInputBox = async (options) =>
+        ({
+          "Connection name": "DBTuna isolated MySQL host test",
+          Host: "127.0.0.1",
+          Port: String(port),
+          Database: "dbtuna_integration",
+          Username: "dbtuna",
+          "Password (stored in VS Code SecretStorage)": password,
+        })[options.prompt];
+      vscode.window.showErrorMessage = async (message) => {
+        errors.push(message);
+      };
+      await vscode.commands.executeCommand("dbtuna.addConnection");
+      saved = true;
+      assert.deepEqual(errors, []);
+      await db.query("CREATE TABLE dbtuna_vscode_counter (n INT NOT NULL)");
+      await db.query("INSERT INTO dbtuna_vscode_counter VALUES (0)");
+      await db.query(
+        "CREATE PROCEDURE dbtuna_vscode_sets() BEGIN SELECT 1 AS a; SELECT 2 AS b; SELECT 3 AS c; END",
+      );
+      const editor = await vscode.window.showTextDocument(
+        await vscode.workspace.openTextDocument({
+          language: "sql",
+          content:
+            "UPDATE dbtuna_vscode_counter SET n=n+1; SELECT 1; SELECT 2; SELECT 3;",
+        }),
+      );
+      await vscode.commands.executeCommand("dbtuna.runQuery");
+      assert.deepEqual(errors, []);
+      assert.equal(
+        planTabs(),
+        initialPlanTabs,
+        "query execution must keep plans hidden",
+      );
+      assert.equal(
+        (await db.query("SELECT n FROM dbtuna_vscode_counter"))[0][0].n,
+        1,
+      );
+      await editor.edit((edit) =>
+        edit.replace(
+          new vscode.Range(0, 0, editor.document.lineCount, 0),
+          "CALL dbtuna_vscode_sets();",
+        ),
+      );
+      await vscode.commands.executeCommand("dbtuna.runQuery");
+      assert.deepEqual(errors, []);
+      for (let slot = 1; slot <= 3; slot++) {
+        const id = "dbtuna.queryResults" + (slot === 1 ? "" : slot);
+        await vscode.commands.executeCommand(id + ".focus", {
+          preserveFocus: true,
+        });
+      }
+      console.log(
+        "MySQL bundled extension host executed scripts and reopened three native result views.",
+      );
+    } finally {
+      await config.update(
+        "collectLiveStatistics",
+        previousStatistics,
+        vscode.ConfigurationTarget.Global,
+      );
+      await db.query("DROP PROCEDURE IF EXISTS dbtuna_vscode_sets");
+      await db.query("DROP TABLE IF EXISTS dbtuna_vscode_counter");
+      await db.end();
+      if (saved) {
+        vscode.window.showQuickPick = async (items) =>
+          items.includes("Remove Connection") ? "Remove Connection" : items[0];
+        vscode.window.showWarningMessage = async () => "Remove";
+        await vscode.commands.executeCommand("dbtuna.manageConnections");
+      }
+      vscode.window.showInputBox = originalInput;
+      vscode.window.showQuickPick = originalPick;
+      vscode.window.showWarningMessage = originalWarning;
+      vscode.window.showErrorMessage = originalError;
+    }
+  }
   assert.equal(doc.languageId, "sql");
   console.log(
     "DBTuna activation, eleven commands including AI Assistance, sample panel, SQL editor and special-name dispatch verified.",

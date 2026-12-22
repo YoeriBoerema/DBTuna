@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { clientConfig, withClient } from "./postgresClient";
 import { testSqlServer } from "./sqlServerClient";
+import { withMysql, mysqlRows } from "./mysqlClient";
 import { testOracle } from "./oracleClient";
 import { UserFacingError } from "../../../packages/plan-core/src/errors";
 import type { Profile } from "./profile";
@@ -110,6 +111,10 @@ export class ConnectionManager {
       throw new UserFacingError("Trust the workspace first.");
     if (profile.type === "sqlserver")
       await testSqlServer(profile, await this.password(profile));
+    else if (profile.type === "mysql")
+      await withMysql(profile, await this.password(profile), undefined, (c) =>
+        mysqlRows(c, "SELECT 1"),
+      );
     else if (profile.type === "oracle")
       await testOracle(profile, await this.password(profile));
     else

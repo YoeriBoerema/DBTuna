@@ -39,7 +39,7 @@ function fake(
 }
 test("Docker database runner binds localhost, hides passwords in args and removes owned data", async () => {
   const { withDockerDatabase } = await load();
-  for (const engine of ["postgresql", "sqlserver", "oracle"]) {
+  for (const engine of ["postgresql", "sqlserver", "oracle", "mysql"]) {
     const { command, calls } = fake();
     assert.equal(
       await withDockerDatabase(

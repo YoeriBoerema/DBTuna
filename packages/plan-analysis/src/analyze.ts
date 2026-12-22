@@ -103,7 +103,11 @@ export function analyzePlan(
     },
   }));
   const ruleCoverage = rules.map(({ report }) => report);
-  if (!["postgresql", "sqlserver", "oracle"].includes(plan.database.engine))
+  if (
+    !["postgresql", "sqlserver", "oracle", "mysql"].includes(
+      plan.database.engine,
+    )
+  )
     return {
       findings,
       ruleCoverage,

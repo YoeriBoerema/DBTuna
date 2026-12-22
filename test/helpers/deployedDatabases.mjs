@@ -37,7 +37,7 @@ function readState(path) {
     state?.version !== 1 ||
     !/^[a-f0-9]{12}$/.test(state.session) ||
     !Array.isArray(state.entries) ||
-    state.entries.length > 3
+    state.entries.length > 4
   )
     throw Error("Invalid test database state. No containers were changed.");
   const engines = new Set();
@@ -108,6 +108,40 @@ async function locked(path, action) {
       unlinkSync(lock);
   }
 }
+function validateDeployment(state, command) {
+  for (const entry of state.entries) {
+    const definition = databaseDefinition(entry.engine, entry.password);
+    inspectOwnedDatabase(entry, command);
+    const running = JSON.parse(
+      command(["inspect", "--format", "{{json .State}}", entry.name]),
+    );
+    const bindings = JSON.parse(
+      command([
+        "inspect",
+        "--format",
+        "{{json .HostConfig.PortBindings}}",
+        entry.name,
+      ]),
+    );
+    const published = bindings?.[`${definition.config.containerPort}/tcp`];
+    const image = command([
+      "inspect",
+      "--format",
+      "{{.Config.Image}}",
+      entry.name,
+    ]);
+    if (
+      !running.Running ||
+      image !== definition.config.image ||
+      published?.length !== 1 ||
+      published[0].HostIp !== "127.0.0.1" ||
+      published[0].HostPort !== String(definition.config.port)
+    )
+      throw Error(
+        "A deployed test database has stopped or its isolated configuration changed. Clean up and deploy again.",
+      );
+  }
+}
 function cleanup(state, command) {
   const failures = [];
   for (const entry of [...state.entries].reverse()) {
@@ -133,6 +167,98 @@ export async function manageDatabases(action, path, dependencies = {}) {
   if (!["up", "down", "run", "seed"].includes(action))
     throw Error("Use up, down, run or seed for deployed test databases.");
   return locked(path, async () => {
+    if (action === "up" && existsSync(path)) {
+      const state = readState(path);
+      if (
+        state.entries.length === databaseEngines.length &&
+        state.mysqlSeeded !== false
+      ) {
+        if (state.entries.some((entry) => !entry.ready))
+          throw Error(
+            "Deployment is incomplete. Clean up with test:databases:down before starting again.",
+          );
+        validateDeployment(state, command);
+        if (state.sampleSeeded === false)
+          await seedDeployment(state, path, execute);
+        console.log("Managed test databases are ready.");
+        return;
+      }
+      if (
+        databaseEngines
+          .filter((engine) => engine !== "mysql")
+          .some(
+            (engine) =>
+              !state.entries.some(
+                (entry) => entry.engine === engine && entry.ready,
+              ),
+          )
+      )
+        throw Error(
+          "Deployment is incomplete. Recover or remove it before adding MySQL.",
+        );
+      validateDeployment(
+        { entries: state.entries.filter((e) => e.ready) },
+        command,
+      );
+      let entry = state.entries.find((e) => e.engine === "mysql");
+      if (entry?.ready && state.mysqlSeeded !== false) {
+        console.log("MySQL is already deployed and validated.");
+        return;
+      }
+      if (!entry) {
+        const password = databasePassword(),
+          definition = databaseDefinition("mysql", password);
+        entry = {
+          ...planDockerDatabase(definition.config),
+          password,
+          connection: definition.connection,
+          ready: false,
+        };
+        state.entries.push(entry);
+        state.mysqlSeeded = false;
+        persist(path, state);
+      }
+      if (!entry.ready) {
+        const definition = databaseDefinition("mysql", entry.password);
+        const exists = command([
+          "container",
+          "ls",
+          "--all",
+          "--quiet",
+          "--filter",
+          "name=^/" + entry.name + "$",
+        ]);
+        let container;
+        if (exists) {
+          inspectOwnedDatabase(entry, command);
+          validateDeployment({ entries: [entry] }, command);
+          container = {
+            name: entry.name,
+            command: (args, options) => command(args, options),
+          };
+        } else {
+          container = await startDockerDatabase(
+            definition.config,
+            entry,
+            command,
+          );
+        }
+        await definition.prepare(container);
+        entry.ready = true;
+        persist(path, state);
+      }
+      await execute(["--import", "tsx", "test/integration/seed-sample.mjs"], {
+        DBTUNA_MANAGED_SAMPLE_SEED: "1",
+        DBTUNA_TEST_STATE: path,
+        DBTUNA_SEED_ENGINE: "mysql",
+      });
+      state.mysqlSeeded = true;
+      persist(path, state);
+      if (state.sampleSeeded === false)
+        await seedDeployment(state, path, execute);
+      console.log("MySQL is ready. Existing databases were preserved.");
+      return;
+    }
     if (action === "down") {
       if (!existsSync(path)) {
         console.log("No deployed test databases for this checkout.");
@@ -157,45 +283,14 @@ export async function manageDatabases(action, path, dependencies = {}) {
         );
       const state = readState(path);
       if (
-        state.entries.length !== 3 ||
+        state.entries.length !== databaseEngines.length ||
         state.entries.some((entry) => entry.ready !== true)
       )
         throw Error(
           "Deployment is incomplete. Clean up with test:databases:down and deploy again.",
         );
       // Validate every target before running any test suite against its fixed local port.
-      for (const entry of state.entries) {
-        const definition = databaseDefinition(entry.engine, entry.password);
-        inspectOwnedDatabase(entry, command);
-        const running = JSON.parse(
-          command(["inspect", "--format", "{{json .State}}", entry.name]),
-        );
-        const bindings = JSON.parse(
-          command([
-            "inspect",
-            "--format",
-            "{{json .HostConfig.PortBindings}}",
-            entry.name,
-          ]),
-        );
-        const published = bindings?.[`${definition.config.containerPort}/tcp`];
-        const image = command([
-          "inspect",
-          "--format",
-          "{{.Config.Image}}",
-          entry.name,
-        ]);
-        if (
-          !running.Running ||
-          image !== definition.config.image ||
-          published?.length !== 1 ||
-          published[0].HostIp !== "127.0.0.1" ||
-          published[0].HostPort !== String(definition.config.port)
-        )
-          throw Error(
-            "A deployed test database has stopped or its isolated configuration changed. Clean up and deploy again.",
-          );
-      }
+      validateDeployment(state, command);
       if (action === "seed") {
         await seedDeployment(state, path, execute);
         return;
@@ -210,10 +305,6 @@ export async function manageDatabases(action, path, dependencies = {}) {
       }
       return;
     }
-    if (existsSync(path))
-      throw Error(
-        "A deployment already exists for this checkout. Run npm run test:databases:down before creating fresh databases.",
-      );
     command(["info", "--format", "{{.ServerVersion}}"]);
     const state = {
       version: 1,

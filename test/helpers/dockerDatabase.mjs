@@ -17,7 +17,7 @@ export function docker(args, options = {}) {
 
 export function planDockerDatabase(config) {
   if (
-    !["postgresql", "oracle", "sqlserver"].includes(config.engine) ||
+    !["postgresql", "oracle", "sqlserver", "mysql"].includes(config.engine) ||
     !/@sha256:[a-f0-9]{64}$/.test(config.image)
   )
     throw Error(
@@ -33,7 +33,7 @@ export function planDockerDatabase(config) {
 function validateIdentity(identity) {
   if (
     !identity ||
-    !["postgresql", "oracle", "sqlserver"].includes(identity.engine) ||
+    !["postgresql", "oracle", "sqlserver", "mysql"].includes(identity.engine) ||
     !/^[a-f0-9]{12}$/.test(identity.token) ||
     identity.name !== `dbtuna-${identity.engine}-test-${identity.token}`
   )
@@ -89,7 +89,7 @@ export async function startDockerDatabase(
     ready,
   } = config;
   if (
-    !["postgresql", "oracle", "sqlserver"].includes(engine) ||
+    !["postgresql", "oracle", "sqlserver", "mysql"].includes(engine) ||
     !/@sha256:[a-f0-9]{64}$/.test(image)
   )
     throw Error(

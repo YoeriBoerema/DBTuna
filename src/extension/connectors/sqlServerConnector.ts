@@ -10,6 +10,7 @@ import type { DatabaseConnector } from "./databaseConnector";
 const adapter = new SqlServerAdapter();
 export const sqlServerConnector: DatabaseConnector = {
   type: "sqlserver",
+  capabilities: { actualPlans: true },
   split: splitTsqlBatch,
   classify: (sql) =>
     prepareTsqlExplain(sql).map((candidate) => {

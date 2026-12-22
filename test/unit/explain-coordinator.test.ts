@@ -36,6 +36,10 @@ test("ordinary execution is independent of estimates, samples statistics configu
   const execute = async (...args: unknown[]) => {
     calls.push(args);
     (args[6] as () => void)();
+    if (statistics)
+      (args[5] as (batch: unknown) => void)({
+        items: [{ plan: { id: "script-plan" } }],
+      });
     await gate;
     (args[6] as () => void)();
   };
@@ -91,7 +95,9 @@ test("ordinary execution is independent of estimates, samples statistics configu
       openInBackground: async () => {
         opens++;
       },
-      showBatch: () => {},
+      showBatch: () => {
+        opens++;
+      },
     } as unknown as Args[1],
     {} as Args[2],
     () => {},
@@ -106,7 +112,8 @@ test("ordinary execution is independent of estimates, samples statistics configu
   statistics = true;
   await coordinator.runQuery();
   assert.deepEqual(calls[1][8], { liveStatistics: true });
-  assert.equal(opens, 1);
+  assert.equal(opens, 0, "running a query must never open the plan viewer");
+  assert.equal(coordinator.scriptPlan("script-plan")?.id, "script-plan");
   gate = new Promise<void>((resolve) => {
     release = resolve;
   });

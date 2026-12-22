@@ -1,8 +1,8 @@
 {
   "name": "dbtuna",
   "displayName": "DBTuna",
-  "description": "Inspect PostgreSQL, SQL Server and Oracle execution plans beside your SQL.",
-  "version": "0.10.2",
+  "description": "Inspect PostgreSQL, SQL Server, Oracle and MySQL execution plans beside your SQL.",
+  "version": "0.11.0",
   "packageManager": "pnpm@11.25.0",
   "publisher": "dbtuna-local",
   "license": "SEE LICENSE IN LICENSE",
@@ -18,7 +18,8 @@
     "explain",
     "sql",
     "sqlserver",
-    "oracle"
+    "oracle",
+    "mysql"
   ],
   "main": "./dist/extension.cjs",
   "activationEvents": [
@@ -52,7 +53,10 @@
     "test:databases:up": "node test/integration/deployed-databases.mjs up",
     "test:databases:down": "node test/integration/deployed-databases.mjs down",
     "test:databases:run": "node test/integration/deployed-databases.mjs run",
-    "test:databases:seed": "node test/integration/deployed-databases.mjs seed"
+    "test:databases:seed": "node test/integration/deployed-databases.mjs seed",
+    "test:mysql": "tsx --test test/integration/mysql.test.ts",
+    "test:mysql:docker": "node test/integration/mysql-docker.mjs",
+    "test:mysql:vscode": "node test/integration/mysql-vscode.mjs"
   },
   "contributes": {
     "configuration": {
@@ -69,7 +73,7 @@
           "type": "boolean",
           "default": false,
           "scope": "resource",
-          "description": "Attempt runtime plans/statistics while executing editor SQL. Off by default. PostgreSQL eligible queries outside explicit transactions use one-time TEMP materialization when permitted; other statements may have only estimated or no plans. SQL is never replayed to collect a plan. Explicit plan-viewer profiling is unchanged."
+          "description": "Attempt runtime plans/statistics while executing editor SQL. Off by default. PostgreSQL eligible queries outside explicit transactions use one-time TEMP materialization when permitted; other statements may have only estimated or no plans. SQL is never replayed to collect a plan. Explicit plan-viewer profiling is unchanged. MySQL collects best-effort estimated JSON plans only. It never runs EXPLAIN ANALYZE."
         }
       }
     },
@@ -946,6 +950,7 @@
     "@xyflow/react": "^12.0.0",
     "elkjs": "^0.11.0",
     "fast-xml-parser": "^5.12.1",
+    "mysql2": "3.25.0",
     "oracledb": "6.10.0",
     "pg": "8.23.1",
     "pgsql-ast-parser": "^12.0.0",

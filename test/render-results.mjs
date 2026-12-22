@@ -73,7 +73,10 @@ try {
     await page.locator("footer span").first().textContent(),
     rowLabel + " rows returned (1 shown)",
   );
-  assert.match(await page.getByRole("status").textContent(), /0\.032 s/);
+  assert.match(await page.locator("footer").textContent(), /0\.032 s/);
+  await page
+    .getByText("Preview limited to 1,000 rows.", { exact: true })
+    .waitFor();
   assert.equal(
     await page.getByText("Local database", { exact: true }).count(),
     0,
@@ -82,7 +85,7 @@ try {
     await page
       .getByText(/Preview limited|actual plan is available|Completed in/)
       .count(),
-    0,
+    1,
   );
   // A theme can supply a white selection background without a foreground.
   // Selected cells must remain readable for ordinary/NULL/search-marked text.

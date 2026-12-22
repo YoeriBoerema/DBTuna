@@ -12,6 +12,7 @@ import type { DatabaseConnector } from "./databaseConnector";
 const adapter = new PostgresAdapter();
 export const postgresConnector: DatabaseConnector = {
   type: "postgresql",
+  capabilities: { actualPlans: true },
   split: splitSqlBatch,
   classify: (sql) => [preparePostgresExplain(sql)],
   validate: validateSql,

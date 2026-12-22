@@ -18,8 +18,9 @@ try {
   const state = JSON.parse(readFileSync(process.env.DBTUNA_TEST_STATE, "utf8"));
   if (
     state.version !== 1 ||
-    state.entries?.length !== 3 ||
-    new Set(state.entries.map((entry) => entry.engine)).size !== 3
+    state.entries?.length !== databaseEngines.length ||
+    new Set(state.entries.map((entry) => entry.engine)).size !==
+      databaseEngines.length
   )
     throw Error("Invalid managed deployment state.");
   for (const entry of state.entries) {
@@ -50,14 +51,22 @@ try {
         "Managed database configuration changed; no seeding was performed.",
       );
   }
-  const report = await seedSampleDatabases(state.entries, docker);
+  const selected = process.env.DBTUNA_SEED_ENGINE;
+  if (selected && !databaseEngines.includes(selected))
+    throw Error("Invalid seed engine.");
+  const report = await seedSampleDatabases(
+    selected
+      ? state.entries.filter((e) => e.engine === selected)
+      : state.entries,
+    docker,
+  );
   const output = join(
     dirname(process.env.DBTUNA_TEST_STATE),
     "sample-data-report.json",
   );
   writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
   console.log(
-    `All three databases contain identical sample data. SHA-256: ${report.dataSha256}`,
+    `Selected databases contain verified sample data. SHA-256: ${report.dataSha256}`,
   );
   console.log(`Verification report: ${output}`);
 } catch (error) {

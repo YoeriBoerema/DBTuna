@@ -7,17 +7,22 @@ export async function verifyMetadata(
   execute: (sql: string) => Promise<unknown>,
 ) {
   const oracle = profile.type === "oracle";
-  const schema = oracle
-    ? profile.user.toUpperCase()
-    : profile.type === "postgresql"
-      ? "public"
-      : "dbo";
+  const schema =
+    profile.type === "mysql"
+      ? profile.database
+      : oracle
+        ? profile.user.toUpperCase()
+        : profile.type === "postgresql"
+          ? "public"
+          : "dbo";
   const parent = oracle ? "META_PARENT" : "meta_parent";
   const child = oracle ? "META'CHILD" : "meta'child";
   const quote = (name: string) =>
-    profile.type === "sqlserver"
-      ? "[" + name.replaceAll("]", "]]") + "]"
-      : '"' + name.replaceAll('"', '""') + '"';
+    profile.type === "mysql"
+      ? "`" + name.replaceAll("`", "``") + "`"
+      : profile.type === "sqlserver"
+        ? "[" + name.replaceAll("]", "]]") + "]"
+        : '"' + name.replaceAll('"', '""') + '"';
   const qualified = (name: string) => quote(schema) + "." + quote(name);
   const scope = { schema, table: child };
   const read = (kind: Parameters<typeof readMetadata>[2], target = scope) =>

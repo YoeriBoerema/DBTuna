@@ -4,5 +4,6 @@ for (const file of [
   "postgres-docker.mjs",
   "sqlserver-docker.mjs",
   "oracle-docker.mjs",
+  "mysql-docker.mjs",
 ])
   runNode([`test/integration/${file}`]);

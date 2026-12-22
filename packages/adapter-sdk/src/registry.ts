@@ -25,7 +25,7 @@ export class AdapterRegistry {
     const adapter = this.adapters.find((a) => a.canParse(input));
     if (!adapter)
       throw Error(
-        "Expected PostgreSQL JSON, SQL Server Showplan XML, Oracle native JSON/DBMS_XPLAN text, or DBTuna 1.0 JSON.",
+        "Expected PostgreSQL JSON, SQL Server Showplan XML, Oracle native JSON/DBMS_XPLAN text, MySQL JSON, or DBTuna 1.0 JSON.",
       );
     return adapter.parse(input);
   }

@@ -75,6 +75,12 @@ function fixture(
       return JSON.stringify(container.labels);
     }
     if (args[0] === "rm") containers.delete(args.at(-1)!);
+    if (
+      args[0] === "exec" &&
+      args.includes("mysql") &&
+      args.at(-1)?.includes("SELECT VERSION()")
+    )
+      return "8.4.8\tdbtuna_integration\t1";
     if (args[0] === "exec" && args.includes("sqlplus") && options.failPrepare)
       throw Error("simulated initialization failure");
     return "ok";
@@ -92,14 +98,14 @@ test("persistent deployment stays running, supplies integration credentials priv
   try {
     await manageDatabases("up", f.path, f.dependencies);
     const state = JSON.parse(readFileSync(f.path, "utf8"));
-    assert.equal(state.entries.length, 3);
+    assert.equal(state.entries.length, 4);
     assert.equal(state.sampleSeeded, true);
     assert.deepEqual(f.suites[0], {
       args: ["--import", "tsx", "test/integration/seed-sample.mjs"],
       env: { DBTUNA_MANAGED_SAMPLE_SEED: "1", DBTUNA_TEST_STATE: f.path },
     });
     assert.ok(state.entries.every((entry: { ready: boolean }) => entry.ready));
-    assert.equal(f.containers.size, 4);
+    assert.equal(f.containers.size, 5);
     assert.equal(f.calls.filter((args) => args[0] === "rm").length, 0);
     for (const entry of state.entries) {
       assert.ok(!messages.join("\n").includes(entry.password));
@@ -112,17 +118,14 @@ test("persistent deployment stays running, supplies integration credentials priv
           args[args.indexOf("--publish") + 1].startsWith("127.0.0.1:"),
         ),
     );
-    await assert.rejects(
-      manageDatabases("up", f.path, f.dependencies),
-      /already exists/,
-    );
+    await manageDatabases("up", f.path, f.dependencies);
     assert.equal(
       f.suites.length,
       1,
       "Existing deployment must not be reseeded",
     );
     await manageDatabases("run", f.path, f.dependencies);
-    assert.equal(f.suites.length, 4);
+    assert.equal(f.suites.length, 5);
     assert.equal(
       f.suites[1].env.DBTUNA_POSTGRES_TEST_PASSWORD,
       state.entries[0].password,
@@ -135,7 +138,7 @@ test("persistent deployment stays running, supplies integration credentials priv
       f.suites[3].env.DBTUNA_ORACLE_TEST_LIMITED_PASSWORD,
       state.entries[2].password,
     );
-    assert.equal(f.containers.size, 4);
+    assert.equal(f.containers.size, 5);
     await manageDatabases("down", f.path, f.dependencies);
     assert.equal(existsSync(f.path), false);
     assert.deepEqual([...f.containers.keys()], ["mssql-adventureworks"]);
@@ -261,17 +264,44 @@ test("failed initial seeding retains the owned deployment and can be retried exp
   );
   const state = JSON.parse(readFileSync(f.path, "utf8"));
   assert.equal(state.sampleSeeded, false);
-  assert.equal(state.entries.length, 3);
+  assert.equal(state.entries.length, 4);
   assert.ok(state.entries.every((entry: { ready: boolean }) => entry.ready));
   assert.equal(f.calls.filter((args) => args[0] === "rm").length, 0);
-  await assert.rejects(
-    manageDatabases("up", f.path, f.dependencies),
-    /already exists/,
-  );
   assert.equal(seeds, 1);
   assert.equal(f.suites.length, 0);
-  await manageDatabases("seed", f.path, f.dependencies);
+  await manageDatabases("up", f.path, f.dependencies);
   assert.equal(JSON.parse(readFileSync(f.path, "utf8")).sampleSeeded, true);
   await manageDatabases("down", f.path, f.dependencies);
   assert.deepEqual([...f.containers.keys()], ["mssql-adventureworks"]);
+});
+
+test("version-1 three-engine state migrates additively and retries a failed MySQL seed", async (t) => {
+  const { manageDatabases } = await load(),
+    f = fixture(t);
+  await manageDatabases("up", f.path, f.dependencies);
+  const state = JSON.parse(readFileSync(f.path, "utf8"));
+  f.containers.delete(state.entries[3].name);
+  state.entries.pop();
+  writeFileSync(f.path, JSON.stringify(state));
+  const original = JSON.stringify(state.entries);
+  await assert.rejects(
+    manageDatabases("up", f.path, {
+      ...f.dependencies,
+      run: () => {
+        throw Error("seed failed");
+      },
+    }),
+    /seed failed/,
+  );
+  const pending = JSON.parse(readFileSync(f.path, "utf8"));
+  assert.equal(pending.mysqlSeeded, false);
+  assert.equal(JSON.stringify(pending.entries.slice(0, 3)), original);
+  await manageDatabases("up", f.path, f.dependencies);
+  const complete = JSON.parse(readFileSync(f.path, "utf8"));
+  assert.equal(complete.mysqlSeeded, true);
+  assert.equal(JSON.stringify(complete.entries.slice(0, 3)), original);
+  const creates = f.calls.filter((args) => args[0] === "create").length;
+  await manageDatabases("up", f.path, f.dependencies);
+  assert.equal(f.calls.filter((args) => args[0] === "create").length, creates);
+  await manageDatabases("down", f.path, f.dependencies);
 });

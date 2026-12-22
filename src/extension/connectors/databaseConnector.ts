@@ -11,6 +11,10 @@ export type ClassifiedStatement =
   | { sql: string; status: "supported" }
   | { sql: string; status: "skipped" | "invalid"; reason: string };
 export interface DatabaseConnector {
+  readonly capabilities: {
+    actualPlans: boolean;
+    actualUnavailableReason?: string;
+  };
   classify(sql: string): ClassifiedStatement[];
   readonly type: Profile["type"];
   split(text: string, selection?: string): string[];

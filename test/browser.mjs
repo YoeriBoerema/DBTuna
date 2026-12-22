@@ -15,6 +15,7 @@ for (const file of [
   "render-selection.mjs",
   "render-estimated-analysis.mjs",
   "render-oracle.mjs",
+  "render-mysql.mjs",
   "render-resize.mjs",
   "render-doom.mjs",
 ])

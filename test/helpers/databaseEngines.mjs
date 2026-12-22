@@ -1,17 +1,89 @@
-import { randomBytes } from "node:crypto";
+import { testPort } from "./ports.mjs";
+import { createHash, randomBytes } from "node:crypto";
 import { withDockerDatabase } from "./dockerDatabase.mjs";
 import { runNode } from "./run.mjs";
-export const databaseEngines = ["postgresql", "sqlserver", "oracle"];
+import { configureMysqlTls } from "./mysqlTls.mjs";
+export const databaseEngines = ["postgresql", "sqlserver", "oracle", "mysql"];
 export const databasePassword = () =>
   "T" + randomBytes(12).toString("hex") + "a1!";
 export function databaseDefinition(engine, password) {
+  if (engine === "mysql") {
+    const rootPassword = createHash("sha256")
+      .update("dbtuna-root:" + password)
+      .digest("hex");
+    const exec = (container, user, secret, sql) =>
+      container.command(
+        [
+          "exec",
+          "--env",
+          "MYSQL_PWD",
+          container.name,
+          "mysql",
+          "--protocol=TCP",
+          "-h127.0.0.1",
+          "-u" + user,
+          "--batch",
+          "--skip-column-names",
+          "-e",
+          sql,
+        ],
+        { env: { ...process.env, MYSQL_PWD: secret } },
+      );
+    return {
+      config: {
+        engine,
+        image:
+          "mysql:8.4.8@sha256:2952e3be7807f06fc18de50b3ea1a632d5c70d63482ff7d7376fe3aa8999babf",
+        port: testPort(55442),
+        containerPort: 3306,
+        environment: {
+          MYSQL_ROOT_PASSWORD: rootPassword,
+          MYSQL_DATABASE: "dbtuna_integration",
+          MYSQL_USER: "dbtuna",
+          MYSQL_PASSWORD: password,
+        },
+        ready: (container) => {
+          try {
+            const result = exec(
+              container,
+              "dbtuna",
+              password,
+              "USE dbtuna_integration; SELECT VERSION(), DATABASE(), 1",
+            );
+            return /^8\.4\.8\s+dbtuna_integration\s+1$/.test(result);
+          } catch {
+            return false;
+          }
+        },
+      },
+      prepare: async (container) => {
+        exec(
+          container,
+          "root",
+          rootPassword,
+          "SET GLOBAL log_bin_trust_function_creators=1; GRANT ALL PRIVILEGES ON dbtuna_sample.* TO 'dbtuna'@'%';",
+        );
+      },
+      testFile: "test/integration/mysql.test.ts",
+      testEnvironment: {
+        DBTUNA_MYSQL_TEST: "1",
+        DBTUNA_MYSQL_TEST_PASSWORD: password,
+      },
+      connection: {
+        host: "127.0.0.1",
+        port: testPort(55442),
+        database: "dbtuna_integration",
+        user: "dbtuna",
+      },
+    };
+  }
   if (engine === "postgresql")
     return {
       config: {
         engine,
         image:
           "postgres:18.4@sha256:a02db8cac496f15b094798a38254f14d6e00741f709360e5e00bb6668ea31636",
-        port: 55439,
+        port: testPort(55439),
         containerPort: 5432,
         environment: {
           POSTGRES_USER: "dbtuna",
@@ -45,7 +117,7 @@ export function databaseDefinition(engine, password) {
       },
       connection: {
         host: "127.0.0.1",
-        port: 55439,
+        port: testPort(55439),
         database: "dbtuna_integration",
         user: "dbtuna",
       },
@@ -78,7 +150,7 @@ export function databaseDefinition(engine, password) {
         engine,
         image:
           "mcr.microsoft.com/mssql/server:2022-latest@sha256:97b448857967be55e005424a660056fe6d51814435804dc07e8f79f028bab5fb",
-        port: 55440,
+        port: testPort(55440),
         containerPort: 1433,
         environment: {
           ACCEPT_EULA: "Y",
@@ -112,7 +184,7 @@ export function databaseDefinition(engine, password) {
       },
       connection: {
         host: "127.0.0.1",
-        port: 55440,
+        port: testPort(55440),
         database: "dbtuna_integration",
         user: "sa",
         trustServerCertificate: true,
@@ -125,7 +197,7 @@ export function databaseDefinition(engine, password) {
         engine,
         image:
           "gvenzl/oracle-free:23-slim-faststart@sha256:f5ff19033860d662c821cb04eb10483fa94f14f78eae252d054291ea07028093",
-        port: 55441,
+        port: testPort(55441),
         containerPort: 1521,
         environment: {
           ORACLE_PASSWORD: password,
@@ -180,7 +252,7 @@ EXIT;
       },
       connection: {
         host: "127.0.0.1",
-        port: 55441,
+        port: testPort(55441),
         service: "FREEPDB1",
         user: "dbtuna_integration",
       },
@@ -191,10 +263,19 @@ export async function runDisposableDatabase(engine) {
   const definition = databaseDefinition(engine, databasePassword());
   await withDockerDatabase(definition.config, async (container) => {
     await definition.prepare(container);
+    const tls =
+      engine === "mysql"
+        ? {
+            DBTUNA_MYSQL_TEST_CA: configureMysqlTls(
+              container,
+              definition.testEnvironment.DBTUNA_MYSQL_TEST_PASSWORD,
+            ),
+          }
+        : {};
     console.log(`${engine} ready; running isolated integration tests.`);
-    runNode(
-      ["--import", "tsx", "--test", definition.testFile],
-      definition.testEnvironment,
-    );
+    runNode(["--import", "tsx", "--test", definition.testFile], {
+      ...definition.testEnvironment,
+      ...tls,
+    });
   });
 }

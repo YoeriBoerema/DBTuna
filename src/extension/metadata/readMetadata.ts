@@ -2,6 +2,7 @@ import oracledb from "oracledb";
 import type { Profile } from "../connection/profile";
 import { clientConfig, withClient } from "../connection/postgresClient";
 import { withSqlServer } from "../connection/sqlServerClient";
+import { withMysql, mysqlRows } from "../connection/mysqlClient";
 import { withOracle } from "../connection/oracleClient";
 import {
   catalogQuery,
@@ -18,6 +19,10 @@ export async function readMetadata(
   signal: AbortSignal,
 ) {
   const query = catalogQuery(profile.type, kind, scope);
+  if (profile.type === "mysql")
+    return withMysql(profile, password, signal, async (connection) =>
+      normalizeMetadata(await mysqlRows(connection, query.sql, query.values)),
+    );
   if (profile.type === "postgresql")
     return withClient(
       clientConfig(profile, password),
@@ -46,6 +51,7 @@ export async function readMetadata(
       signal,
       15000,
     );
+  if (profile.type !== "oracle") throw Error("Unsupported metadata engine.");
   return withOracle(
     profile,
     password,

@@ -1,5 +1,6 @@
 import { postgresCatalog } from "./postgresCatalog";
 import { sqlServerCatalog } from "./sqlServerCatalog";
+import { mysqlCatalog } from "./mysqlCatalog";
 import { oracleCatalog } from "./oracleCatalog";
 import type { Profile } from "../connection/profile";
 export type MetadataKind =
@@ -41,6 +42,7 @@ const catalogs = {
   postgresql: postgresCatalog,
   sqlserver: sqlServerCatalog,
   oracle: oracleCatalog,
+  mysql: mysqlCatalog,
 };
 
 export function sqlServerMetadataSql(query: MetadataQuery): string {

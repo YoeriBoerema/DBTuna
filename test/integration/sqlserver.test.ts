@@ -1,3 +1,4 @@
+import { testPort } from "../helpers/ports.mjs";
 import { verifyResultBrowsing } from "../helpers/resultBrowsing";
 import {
   executeSqlServerScript,
@@ -37,7 +38,7 @@ test(
       name: "Isolated SQL Server",
       type: "sqlserver",
       host: "127.0.0.1",
-      port: 55440,
+      port: testPort(55440),
       database: "dbtuna_integration",
       user: "sa",
       ssl: "trust",

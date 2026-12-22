@@ -12,7 +12,7 @@ Run **DBTuna: Load Sample Plan** for an offline demonstration. To use the latest
 
 1. Open a trusted workspace.
 2. Run **DBTuna: Add Connection**.
-3. Choose PostgreSQL, SQL Server or Oracle Database and enter the host, explicit TCP port, database, user and TLS preference.
+3. Choose PostgreSQL, SQL Server, Oracle Database or MySQL and enter the host, explicit TCP port, database, user and TLS preference.
 4. Enter the password; it is saved in VS Code SecretStorage.
 5. Run **DBTuna: Manage Connections**, select the profile, then choose **Test Connection**.
 
@@ -41,7 +41,7 @@ The Plan view selector switches between compact horizontal and top-down cards. C
 
 ## Collect an actual plan
 
-Operator details also include [local plan analysis](local-analysis.md), with evidence-backed rules for PostgreSQL, SQL Server and Oracle. No API key is needed. Explain-only plans now include estimated volume, repeated-work, predicate and sort/hash risks, plus SQL Server native index candidates when available. Actual plans enable measured checks; use **Show whole query** to inspect findings from other operators.
+Operator details also include [local plan analysis](local-analysis.md), with evidence-backed rules for PostgreSQL, SQL Server, Oracle and MySQL estimates. No API key is needed. Explain-only plans now include estimated volume, repeated-work, predicate and sort/hash risks, plus SQL Server native index candidates when available. Actual plans enable measured checks; use **Show whole query** to inspect findings from other operators.
 
 After a live Explain, an eligible SELECT or INSERT offers **Run query and collect actual plan**. Click once to change the button to **Are you sure?**, then click again to execute. There is no additional warning popup.
 
@@ -81,7 +81,7 @@ All commands below are available in the Command Palette with the `DBTuna:` prefi
 
 ## Run a query and view results
 
-Select SQL or leave the selection empty to run the document using **DBTuna: Run Query**. PostgreSQL, SQL Server and Oracle editor runs execute directly without requiring an estimated plan. Up to 20 statements/server batches execute sequentially on one dedicated connection. SQL Server uses GO batches; PostgreSQL preserves dollar-quoted bodies; Oracle preserves slash-delimited PL/SQL/modules. Client scripting commands are excluded as described in the engine guides.
+Select SQL or leave the selection empty to run the document using **DBTuna: Run Query**. PostgreSQL, SQL Server, Oracle and MySQL editor runs execute directly without requiring an estimated plan. Up to 20 statements/server batches execute sequentially on one dedicated connection. SQL Server uses GO batches; PostgreSQL preserves dollar-quoted bodies; Oracle preserves slash-delimited PL/SQL/modules. MySQL supports DELIMITER for stored programs. Client scripting commands are excluded as described in the engine guides.
 
 Each returned dataset has its own native bottom-panel Result tab beside Terminal and Output, including multiple datasets from one execution. The next run closes all old result tabs before revealing new ones. Completed datasets remain visible within the run after an error/cancellation; later statements are skipped. There are 20 native result slots; excess datasets reuse finished slots, preferring datasets over queued placeholders. Close Result removes one completed dataset. Clear Completed Query Results leaves pending/running work alone.
 

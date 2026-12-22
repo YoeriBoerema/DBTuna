@@ -99,7 +99,7 @@ export class TestDatabases implements vscode.Disposable {
           {
             modal: true,
             detail:
-              "This removes its managed PostgreSQL, SQL Server and Oracle containers and their test data. Ownership checks protect unrelated containers.",
+              "This removes its managed PostgreSQL, SQL Server, Oracle and MySQL containers and their test data. Ownership checks protect unrelated containers.",
           },
           "Stop and Remove",
         )) !== "Stop and Remove"

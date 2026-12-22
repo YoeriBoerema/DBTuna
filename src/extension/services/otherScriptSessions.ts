@@ -252,6 +252,7 @@ export async function withOtherScript<T>(
       DATABASE_TIMEOUTS.postgresActualClientMs,
       DATA_LIMITS.bytes + 1024 * 1024,
     );
+  if (profile.type !== "oracle") throw Error("Unsupported script engine.");
   return withOracle(
     profile,
     password,

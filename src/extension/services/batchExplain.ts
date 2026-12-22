@@ -9,7 +9,7 @@ import { databaseConnector } from "../connectors/registry";
 import { safeErrorMessage } from "../../../packages/plan-core/src/errors";
 export function prepareBatch(
   statements: string[],
-  type: "postgresql" | "sqlserver" | "oracle" = "postgresql",
+  type: "postgresql" | "sqlserver" | "oracle" | "mysql" = "postgresql",
 ): PlanBatch {
   return validateBatch({
     kind: "dbtuna-batch",

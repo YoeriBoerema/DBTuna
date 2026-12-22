@@ -1,5 +1,6 @@
 import { splitOtherScript, withOtherScript } from "./otherScriptSessions";
 import { withSqlServer } from "../connection/sqlServerClient";
+import { executeMysqlScript } from "./mysqlScripts";
 import { executeOtherScript } from "./otherScripts";
 import {
   executeSqlServerScript,
@@ -12,6 +13,7 @@ import * as vscode from "vscode";
 import type { ConnectionManager } from "../connection/connectionManager";
 import type { PanelManager } from "../webview/panelManager";
 import type { ExecutionManager } from "./executionManager";
+import type { QueryPlan } from "../../../packages/plan-core/src/types";
 import { prepareBatch, explainBatch } from "./batchExplain";
 import { databaseConnector } from "../connectors/registry";
 import { safeErrorMessage } from "../../../packages/plan-core/src/errors";
@@ -19,6 +21,10 @@ export class ExplainCoordinator {
   private activeBatch?: AbortController;
   private activeRun?: AbortController;
   private running = false;
+  private scriptPlans = new Map<string, QueryPlan>();
+  scriptPlan(id: string) {
+    return this.scriptPlans.get(id);
+  }
   constructor(
     private connections: ConnectionManager,
     private panels: PanelManager,
@@ -57,11 +63,14 @@ export class ExplainCoordinator {
       profile.type === "sqlserver"
         ? splitSqlServerScript
         : (sql: string) => splitOtherScript(profile, sql);
-    const batches = split(
-      editor.document.getText(
-        editor.selection.isEmpty ? undefined : editor.selection,
-      ),
-    );
+    const batches =
+      profile.type === "mysql"
+        ? []
+        : split(
+            editor.document.getText(
+              editor.selection.isEmpty ? undefined : editor.selection,
+            ),
+          );
     this.cancelAll();
     const abort = new AbortController();
     this.activeRun = abort;
@@ -87,12 +96,28 @@ export class ExplainCoordinator {
         .getConfiguration("dbtuna", editor.document.uri)
         .get<boolean>("collectLiveStatistics", false),
     };
-    if (options.liveStatistics) await this.panels.openInBackground(editor);
+    this.scriptPlans.clear();
     const showPlans = (
       batch: import("../../../packages/plan-core/src/batch").PlanBatch,
     ) => {
-      if (options.liveStatistics) this.panels.showBatch(batch);
+      for (const item of batch.items)
+        if (item.plan) this.scriptPlans.set(item.plan.id, item.plan);
     };
+    if (profile.type === "mysql") {
+      await executeMysqlScript(
+        profile,
+        password,
+        editor.document.getText(
+          editor.selection.isEmpty ? undefined : editor.selection,
+        ),
+        abort.signal,
+        this.results,
+        showPlans,
+        check,
+        options.liveStatistics,
+      );
+      return;
+    }
     if (profile.type === "sqlserver")
       await executeSqlServerScript(
         profile,

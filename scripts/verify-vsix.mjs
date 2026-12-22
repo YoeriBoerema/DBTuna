@@ -7,6 +7,14 @@ import yauzl from "yauzl";
 // Compare the runtime entry points with this checkout's freshly built bundles.
 export function verifyVsix(path, manifest, root = process.cwd()) {
   const required = new Map([
+    [
+      "extension/dist/licenses/mysql/inventory.json",
+      resolve(root, "dist/licenses/mysql/inventory.json"),
+    ],
+    [
+      "extension/dist/licenses/mysql/mysql2@3.25.0/License",
+      resolve(root, "dist/licenses/mysql/mysql2@3.25.0/License"),
+    ],
     ["extension/dist/results.js", resolve(root, "dist/results.js")],
     ["extension/dist/results.css", resolve(root, "dist/results.css")],
     ["extension/dist/relationships.js", resolve(root, "dist/relationships.js")],

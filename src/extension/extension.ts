@@ -11,6 +11,7 @@ import { AiAssistance } from "./ai/aiAssistance";
 import { AdapterRegistry } from "../../packages/adapter-sdk/src/registry";
 import { PostgresAdapter } from "../../packages/adapter-postgres/src/postgresAdapter";
 import { SqlServerAdapter } from "../../packages/adapter-sqlserver/src/sqlServerAdapter";
+import { MysqlAdapter } from "../../packages/adapter-mysql/src/mysqlAdapter";
 import { OracleAdapter } from "../../packages/adapter-oracle/src/oracleAdapter";
 import { ConnectionManager } from "./connection/connectionManager";
 import { PanelManager } from "./webview/panelManager";
@@ -20,6 +21,7 @@ export async function activate(context: vscode.ExtensionContext) {
     new PostgresAdapter(),
     new SqlServerAdapter(),
     new OracleAdapter(),
+    new MysqlAdapter(),
   ]);
   const connections = new ConnectionManager(context, async (name) => {
     if (name.trim() !== "DOOMGUY") return false;
@@ -74,8 +76,10 @@ export async function activate(context: vscode.ExtensionContext) {
         break;
     }
   });
-  const resultPlans = new ResultPlanSnapshots(context, (planId, requestId) =>
-    panels.resultSnapshot(planId, requestId),
+  const resultPlans = new ResultPlanSnapshots(
+    context,
+    (planId, requestId) =>
+      explain?.scriptPlan(planId) || panels.resultSnapshot(planId, requestId),
   );
   context.subscriptions.push(resultPlans);
   const results = new QueryResultsView(

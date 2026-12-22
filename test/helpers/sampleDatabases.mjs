@@ -1,3 +1,4 @@
+import { testPort } from "./ports.mjs";
 import { createHash } from "node:crypto";
 import oracledb from "oracledb";
 import {
@@ -5,6 +6,10 @@ import {
   clientConfig,
 } from "../../src/extension/connection/postgresClient.ts";
 import { withSqlServer } from "../../src/extension/connection/sqlServerClient.ts";
+import {
+  withMysql,
+  mysqlRows,
+} from "../../src/extension/connection/mysqlClient.ts";
 import { withOracle } from "../../src/extension/connection/oracleClient.ts";
 import { UserFacingError } from "../../packages/plan-core/src/errors.ts";
 import {
@@ -43,12 +48,18 @@ function profile(entry) {
     name: "Managed sample database",
     type: entry.engine,
     host: "127.0.0.1",
-    port: { postgresql: 55439, sqlserver: 55440, oracle: 55441 }[entry.engine],
+    port: {
+      postgresql: testPort(55439),
+      sqlserver: testPort(55440),
+      oracle: testPort(55441),
+      mysql: testPort(55442),
+    }[entry.engine],
     database: entry.engine === "oracle" ? "FREEPDB1" : "dbtuna_integration",
     user: {
       postgresql: "dbtuna",
       sqlserver: "sa",
       oracle: "dbtuna_integration",
+      mysql: "dbtuna",
     }[entry.engine],
     ssl: entry.engine === "sqlserver" ? "trust" : "disable",
   };
@@ -64,6 +75,10 @@ async function withAdapters(entries, action, adapters = [], index = 0) {
       action,
       [...adapters, { entry, engine, query }],
       index + 1,
+    );
+  if (engine === "mysql")
+    return withMysql(p, entry.password, undefined, (connection) =>
+      next((sql, values = []) => mysqlRows(connection, sql, values)),
     );
   if (engine === "postgresql")
     return withClient(
@@ -119,14 +134,18 @@ async function metadata(adapter, kind, table) {
 }
 async function schemaExists(adapter) {
   const sql =
-    adapter.engine === "postgresql"
-      ? `SELECT COUNT(*) FROM pg_namespace WHERE nspname='${SAMPLE_SCHEMA}'`
-      : adapter.engine === "sqlserver"
-        ? `SELECT COUNT(*) FROM sys.schemas WHERE name='${SAMPLE_SCHEMA}'`
-        : `SELECT COUNT(*) FROM all_users WHERE username='${SAMPLE_SCHEMA.toUpperCase()}'`;
+    adapter.engine === "mysql"
+      ? `SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='${SAMPLE_SCHEMA}'`
+      : adapter.engine === "postgresql"
+        ? `SELECT COUNT(*) FROM pg_namespace WHERE nspname='${SAMPLE_SCHEMA}'`
+        : adapter.engine === "sqlserver"
+          ? `SELECT COUNT(*) FROM sys.schemas WHERE name='${SAMPLE_SCHEMA}'`
+          : `SELECT COUNT(*) FROM all_users WHERE username='${SAMPLE_SCHEMA.toUpperCase()}'`;
   return Number((await adapter.query(sql))[0][0]) !== 0;
 }
 function checksQuery(engine) {
+  if (engine === "mysql")
+    return `SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA='${SAMPLE_SCHEMA}' AND CONSTRAINT_TYPE='CHECK'`;
   if (engine === "postgresql")
     return `SELECT c.conname FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace s ON s.oid=t.relnamespace WHERE s.nspname='${SAMPLE_SCHEMA}' AND c.contype='c'`;
   if (engine === "sqlserver")
@@ -169,7 +188,8 @@ export async function verifySample(adapter) {
     const primary = await metadata(adapter, "primaryKeys", table.name);
     expect(
       primary.length === 1 &&
-        lower(primary[0].name) === `pk_${table.name}` &&
+        lower(primary[0].name) ===
+          (adapter.engine === "mysql" ? "primary" : `pk_${table.name}`) &&
         same(keyColumns(primary[0].detail), table.primaryKey),
       `${adapter.engine}: sample primary key differs in ${table.name}.`,
     );
@@ -267,9 +287,22 @@ function oracleAdmin(entry, command, statements) {
 }
 async function createSample(adapter, command) {
   const engine = adapter.engine;
-  let createdOracle = false;
+  let createdOracle = false,
+    createdMysql = false;
   try {
-    if (engine === "oracle") {
+    if (engine === "mysql") {
+      await adapter.query(
+        "CREATE DATABASE " +
+          identifier(engine, SAMPLE_SCHEMA) +
+          " CHARACTER SET utf8mb4",
+      );
+      createdMysql = true;
+      for (const table of SAMPLE_TABLES) {
+        await adapter.query(tableDDL(engine, table));
+        for (const insert of tableInserts(engine, table))
+          await adapter.query(insert);
+      }
+    } else if (engine === "oracle") {
       oracleAdmin(adapter.entry, command, [
         `CREATE USER DBTUNA_SAMPLE NO AUTHENTICATION DEFAULT TABLESPACE users QUOTA 50M ON users`,
       ]);
@@ -306,10 +339,23 @@ async function createSample(adapter, command) {
       }
     }
     const result = await verifySample(adapter);
-    if (engine !== "oracle") await adapter.query("COMMIT");
+    if (engine !== "oracle" && engine !== "mysql")
+      await adapter.query("COMMIT");
     return result;
   } catch (error) {
-    if (engine !== "oracle")
+    if (engine === "mysql") {
+      if (createdMysql) {
+        try {
+          await adapter.query(
+            "DROP DATABASE " + identifier(engine, SAMPLE_SCHEMA),
+          );
+        } catch {
+          throw new UserFacingError(
+            "MySQL sample setup failed and its new database could not be removed. Inspect the owned deployment before retrying.",
+          );
+        }
+      }
+    } else if (engine !== "oracle")
       await adapter
         .query(
           engine === "postgresql"

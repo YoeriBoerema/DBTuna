@@ -10,6 +10,7 @@ import type { DatabaseConnector } from "./databaseConnector";
 const adapter = new OracleAdapter();
 export const oracleConnector: DatabaseConnector = {
   type: "oracle",
+  capabilities: { actualPlans: true },
   split: splitOracle,
   classify: classifyOracle,
   validate: validateOracle,

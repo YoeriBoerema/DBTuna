@@ -1,3 +1,4 @@
+import "./scripts/copy-mysql-licenses.mjs";
 import { cp, mkdir } from "node:fs/promises";
 import { build } from "esbuild";
 await build({

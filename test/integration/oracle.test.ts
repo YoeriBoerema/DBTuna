@@ -1,3 +1,4 @@
+import { testPort } from "../helpers/ports.mjs";
 import { verifyResultBrowsing } from "../helpers/resultBrowsing";
 import { verifyGeneralScripts } from "../helpers/generalScripts";
 import { verifyMetadata } from "../helpers/metadata";
@@ -33,7 +34,7 @@ test(
       id: "oracle-integration",
       name: "Disposable Oracle",
       host: "127.0.0.1",
-      port: 55441,
+      port: testPort(55441),
       database: "FREEPDB1",
       user: "dbtuna_integration",
       ssl: "disable",

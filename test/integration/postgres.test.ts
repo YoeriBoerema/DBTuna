@@ -1,3 +1,4 @@
+import { testPort } from "../helpers/ports.mjs";
 import { verifyResultBrowsing } from "../helpers/resultBrowsing";
 import { verifyGeneralScripts } from "../helpers/generalScripts";
 import { verifyMetadata } from "../helpers/metadata";
@@ -17,7 +18,7 @@ import {
 import { splitSqlBatch } from "../../src/extension/sql/batchSelection";
 const config = {
   host: "127.0.0.1",
-  port: 55439,
+  port: testPort(55439),
   user: "dbtuna",
   password: process.env.DBTUNA_POSTGRES_TEST_PASSWORD,
   database: "dbtuna_integration",

@@ -31,6 +31,15 @@ const sqlServerProfileSchema = z
   });
 export const profileSchema = z.discriminatedUnion("type", [
   postgresProfileSchema,
+  z
+    .object({
+      ...common,
+      type: z.literal("mysql"),
+      ssl: z.enum(["disable", "verify"]),
+      authentication: z.never().optional(),
+      domain: z.never().optional(),
+    })
+    .strict(),
   sqlServerProfileSchema,
   z
     .object({

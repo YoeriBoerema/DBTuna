@@ -52,6 +52,12 @@ export class ExecutionManager {
   register(plan: QueryPlan, profile: Profile, batchSql?: string) {
     if (this.bindings.has(plan.id)) return;
     try {
+      const capabilities = databaseConnector(profile.type).capabilities;
+      if (capabilities && !capabilities.actualPlans)
+        throw new UserFacingError(
+          capabilities.actualUnavailableReason ||
+            "Actual plans are unavailable.",
+        );
       executionQuery(plan, batchSql);
       plan.application.executionAvailable = true;
     } catch (error) {

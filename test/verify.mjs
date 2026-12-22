@@ -39,6 +39,8 @@ else {
     runNode(["test/integration/postgres-docker.mjs"]);
   if (process.argv.includes("--sqlserver"))
     runNode(["test/integration/sqlserver-docker.mjs"]);
+  if (process.argv.includes("--mysql"))
+    runNode(["test/integration/mysql-docker.mjs"]);
   if (process.argv.includes("--oracle"))
     runNode(["test/integration/oracle-docker.mjs"]);
 }

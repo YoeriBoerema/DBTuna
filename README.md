@@ -1,6 +1,6 @@
 # DBTuna
 
-Explore PostgreSQL, SQL Server and Oracle execution plans beside your SQL in VS Code.
+Explore PostgreSQL, SQL Server, Oracle and MySQL execution plans beside your SQL in VS Code.
 
 Inspect estimated plans, collect actual plans through an explicit Run action, and get optional AI optimization advice for the selected operator.
 
@@ -14,7 +14,7 @@ Inspect estimated plans, collect actual plans through an explicit Run action, an
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estimated plans        | Explain selected SQL, or the whole file when nothing is selected.                                                                                                                                                                               |
 | Multiple queries       | Inspect each returned statement in its own numbered section, with independent selection and errors.                                                                                                                                             |
-| Query results          | Run SQL/scripts independently of plan support, with native result-set tabs, a virtualized read-only grid, incremental retained-data loading, selection/copy, sort/filter/search, value inspection and CSV export. Live statistics are optional. |
+| Query results          | Run SQL/scripts independently of plan support, with native result-set tabs, a virtualized read-only grid, incremental retained-data loading, selection/copy, sort/filter/search, value inspection and CSV/JSON export. Live statistics are optional. |
 | Actual plans           | Run an eligible SELECT or INSERT explicitly, then switch between Estimated and Actual.                                                                                                                                                          |
 | Operator details       | Inspect rows, costs, timings and native attributes. Cost tooltips appear after 0.5 seconds.                                                                                                                                                     |
 | Two graph views        | Choose compact horizontal or top-down cards, with pan, zoom and operator navigation.                                                                                                                                                            |
@@ -38,6 +38,8 @@ Oracle Database is new in **0.7.0 - The Oracle Has Arrived!** It supports estima
 
 ## Database support
 
+[MySQL 8.4 LTS](docs/mysql-support.md) supports connections, general scripts, native result tabs, metadata and estimated JSON plans. MySQL actual-plan execution is unavailable in the plan viewer.
+
 |                        | PostgreSQL                       | SQL Server                                                                      | Oracle Database                                           |
 | ---------------------- | -------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | Estimated plan format  | EXPLAIN JSON                     | SHOWPLAN_XML                                                                    | EXPLAIN PLAN / structured PLAN_TABLE rows                 |
@@ -46,7 +48,7 @@ Oracle Database is new in **0.7.0 - The Oracle Has Arrived!** It supports estima
 | Authentication         | Username/password                | SQL authentication or explicit NTLM credentials                                 | Thin username/password, service/PDB, optional TCPS        |
 | Verification           | Live PostgreSQL 18.4 integration | Live disposable SQL Server 2022 integration; other configurations remain opt-in | Fixtures, collector and browser checks; live tests opt-in |
 
-Common SELECT and INSERT forms are supported. Supported syntax differs by engine; UPDATE, DELETE, DDL and dynamic execution are outside the current scope. Read the [Oracle](docs/oracle-support.md), [PostgreSQL](docs/postgres-support.md) and [SQL Server](docs/sqlserver-support.md) guides for exact boundaries.
+Explain and actual-plan support differ by engine. Run Query supports general SQL scripts on a dedicated session. MySQL collects optional estimated plans only. Read the [Oracle](docs/oracle-support.md), [PostgreSQL](docs/postgres-support.md) and [SQL Server](docs/sqlserver-support.md) guides for exact boundaries.
 
 ## Privacy and execution
 

@@ -50,6 +50,9 @@ function App() {
       {(event?.status === "error" ||
         event?.status === "cancelled" ||
         event?.status === "skipped") && <p role="alert">{event.error}</p>}
+      {completed?.results.notice && (
+        <p role="status">{completed.results.notice}</p>
+      )}
       {completed &&
         (completed.results.sets.length ? (
           <ResultGrid

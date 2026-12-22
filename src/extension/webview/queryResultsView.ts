@@ -369,6 +369,20 @@ export class QueryResultsView implements vscode.Disposable {
           .sort((a, b) => a.tab.order - b.tab.order);
         if (!finished.length) return;
         slot = finished[0].index;
+        if (event.status === "complete") {
+          event = {
+            ...event,
+            results: {
+              ...event.results,
+              notice: [
+                event.results.notice,
+                "The 20-result tab limit was reached. An older result was closed.",
+              ]
+                .filter(Boolean)
+                .join(" "),
+            },
+          };
+        }
         this.release(this.tabs[slot]);
         this.closedSets.add(
           JSON.stringify([

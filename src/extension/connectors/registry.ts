@@ -2,7 +2,9 @@ import type { DatabaseConnector } from "./databaseConnector";
 import { postgresConnector } from "./postgresConnector";
 import { sqlServerConnector } from "./sqlServerConnector";
 import { oracleConnector } from "./oracleConnector";
+import { mysqlConnector } from "./mysqlConnector";
 const connectors: readonly DatabaseConnector[] = [
+  mysqlConnector,
   postgresConnector,
   sqlServerConnector,
   oracleConnector,

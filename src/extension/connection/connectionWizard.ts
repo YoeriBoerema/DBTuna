@@ -20,6 +20,7 @@ export async function configureConnection(
   };
   const typeChoice = await vscode.window.showQuickPick(
     [
+      { label: "MySQL", value: "mysql" as const },
       { label: "PostgreSQL", value: "postgresql" as const },
       { label: "SQL Server", value: "sqlserver" as const },
       { label: "Oracle Database", value: "oracle" as const },
@@ -37,7 +38,13 @@ export async function configureConnection(
         "Port",
         String(
           previous?.port ||
-            (type === "oracle" ? 1521 : type === "sqlserver" ? 1433 : 5432),
+            (type === "mysql"
+              ? 3306
+              : type === "oracle"
+                ? 1521
+                : type === "sqlserver"
+                  ? 1433
+                  : 5432),
         ),
       ),
     ),
@@ -48,7 +55,9 @@ export async function configureConnection(
           ? "FREEPDB1"
           : type === "sqlserver"
             ? "master"
-            : "postgres"),
+            : type === "mysql"
+              ? "mysql"
+              : "postgres"),
     ),
     user = await ask("Username", previous?.user || "dbtuna");
   let authentication: "default" | "ntlm" | undefined;

@@ -46,11 +46,11 @@ The package filename is derived from `package.json`; see the generated [build in
 | `npm run test:postgres:docker`          | Create, test and remove a temporary PostgreSQL container                                                          |
 | `npm run test:sqlserver:docker`         | Create, test and remove a temporary SQL Server Developer container                                                |
 | `npm run test:oracle:docker`            | Create, test and remove a temporary Oracle Free container                                                         |
-| `npm run test:databases`                | PostgreSQL, SQL Server and Oracle live integration, sequentially                                                  |
-| `npm run test:databases:up`             | Deploy all three test databases and leave them running                                                            |
+| `npm run test:databases`                | PostgreSQL, SQL Server, Oracle and MySQL live integration, sequentially                                                  |
+| `npm run test:databases:up`             | Deploy all four test databases and leave them running                                                            |
 | `npm run test:databases:run`            | Run integration suites against this checkout's deployed databases                                                 |
 | `npm run test:databases:down`           | Remove only this checkout's deployed test containers and their anonymous volumes                                  |
-| `npm run verify -- --databases`         | Full verification plus all three disposable databases                                                             |
+| `npm run verify -- --databases`         | Full verification plus all four disposable databases                                                             |
 | `npm run test:vscode`                   | Extension activation and registered-command smoke check                                                           |
 | `npm run screenshots`                   | Explicitly regenerate screenshots against existing dist bundles                                                   |
 
@@ -69,7 +69,7 @@ From the repository root with Docker Desktop running:
 npm run test:databases:up
 ```
 
-This creates fresh PostgreSQL, SQL Server and Oracle containers, waits for readiness, and prepares their isolated test databases and Oracle grants. It automatically seeds the fresh databases with 10 sample tables and 1,520 rows per engine, then leaves all three running. Ports are bound to `127.0.0.1`: PostgreSQL **55439**, SQL Server **55440**, Oracle **55441**. The first deployment may download several gigabytes. Each container has a 3 GB memory limit, so allow capacity for all three (up to 9 GB total), unlike the sequential disposable runner. SQL Server uses its Developer testing license with `ACCEPT_EULA=Y`.
+This creates fresh PostgreSQL, SQL Server, Oracle and MySQL containers, waits for readiness, and prepares their isolated test databases and Oracle grants. It automatically seeds the fresh databases with 10 sample tables and 1,520 rows per engine, then leaves all four running. Ports are bound to `127.0.0.1`: PostgreSQL **55439**, SQL Server **55440**, Oracle **55441**, MySQL **55442**. The first deployment may download several gigabytes. Each container has a 3 GB memory limit, so allow capacity for all four (up to 12 GB total), unlike the sequential disposable runner. SQL Server uses its Developer testing license with `ACCEPT_EULA=Y`.
 
 Run integration tests against this deployment:
 
@@ -99,9 +99,9 @@ Run all database tests with Docker running:
 npm run test:databases
 ```
 
-All three engines use temporary Docker containers. Individual commands are `npm run test:postgres:docker`, `npm run test:sqlserver:docker` and `npm run test:oracle:docker`. Full checks can include the databases with `npm run verify -- --databases`; `--sqlserver`, `--oracle` and `--postgres` select integrations individually. Database runners execute sequentially to limit memory use and stop on failure.
+All four engines use temporary Docker containers. Individual commands are `npm run test:postgres:docker`, `npm run test:sqlserver:docker`, `npm run test:oracle:docker` and `npm run test:mysql:docker`. Full checks can include the databases with `npm run verify -- --databases`; `--sqlserver`, `--oracle`, `--mysql` and `--postgres` select integrations individually. Database runners execute sequentially to limit memory use and stop on failure.
 
-The Docker runners use pinned image digests, generated passwords, unique names and localhost-only ports (PostgreSQL 55439, SQL Server 55440, Oracle 55441). They create fresh test databases/users, wait for readiness, run real estimated/actual plan tests, then remove their owned containers and anonymous volumes in finally, including on startup or suite failure. Ownership labels prevent unrelated container removal. They never mount host data, reuse saved profiles, log credentials or prune other Docker resources. Images remain cached; the first run may download several gigabytes. Allow about 3 GB RAM for one container. SQL Server uses the official Linux x86-64 Developer image with `ACCEPT_EULA=Y` for development/testing; Oracle uses Oracle Free.
+The Docker runners use pinned image digests, generated passwords, unique names and localhost-only ports (PostgreSQL 55439, SQL Server 55440, Oracle 55441, MySQL 55442). They create fresh test databases/users, wait for readiness, run live plan and execution tests, then remove their owned containers and anonymous volumes in finally, including on startup or suite failure. Ownership labels prevent unrelated container removal. They never mount host data, reuse saved profiles, log credentials or prune other Docker resources. Images remain cached; the first run may download several gigabytes. Allow about 3 GB RAM for one container. SQL Server uses the official Linux x86-64 Developer image with `ACCEPT_EULA=Y` for development/testing; Oracle uses Oracle Free.
 
 For an already provisioned **disposable** server at `127.0.0.1:55440` with database `dbtuna_integration`, the lower-level SQL Server test remains available:
 
@@ -125,7 +125,7 @@ For a manually provisioned disposable PostgreSQL database, `npm run test:postgre
 
 ### Shared metadata sample
 
-Fresh `npm run test:databases:up` deployments automatically populate all three managed databases with the same deterministic metadata catalog. For an older empty deployment or a failed initial seed, run `npm run test:databases:seed` explicitly. Repeating startup never reseeds an existing deployment. If initial seeding fails, the running containers and ownership state are retained for recovery. Refresh the DBTuna Database Explorer and expand `dbtuna_sample` (`DBTUNA_SAMPLE` on Oracle). Use your existing test connection; Oracle grants access to the sample objects to `dbtuna_integration`.
+Fresh `npm run test:databases:up` deployments automatically populate all four managed databases with the same deterministic metadata catalog. For an older empty deployment or a failed initial seed, run `npm run test:databases:seed` explicitly. Repeating startup never reseeds an existing deployment. If initial seeding fails, the running containers and ownership state are retained for recovery. Refresh the DBTuna Database Explorer and expand `dbtuna_sample` (`DBTUNA_SAMPLE` on Oracle). Use your existing test connection; Oracle grants access to the sample objects to `dbtuna_integration`.
 
 | Table                  | Rows |
 | ---------------------- | ---: |
@@ -149,3 +149,7 @@ SELECT * FROM dbtuna_sample.data_tables ORDER BY table_id;
 The fixture in `test/fixtures/sampleMetadata.mjs` defines all engines' data and structure. Seeding checks the managed container identities, pinned images and localhost bindings, then verifies the columns, keys, constraints and every row. It writes counts and SHA-256 hashes (no passwords) to ignored `work/sample-data-report.json`. An unchanged sample is verified and retained on rerun. An existing modified sample namespace is never overwritten; if you want a fresh deployment, `test:databases:down` removes all managed test data before `test:databases:up` and `test:databases:seed` recreate it. Seeding commits per engine, so a failure can leave earlier engines populated; rerun after fixing the failure.
 
 Oracle uses a schema-only `DBTUNA_SAMPLE` owner without a login; continue connecting with the app user. Manual row edits are allowed, but subsequent seed verification will report mismatches.
+
+## MySQL and alternate test ports
+
+See [MySQL support](mysql-support.md). Set `DBTUNA_TEST_PORT_OFFSET` to an integer such as `1000` to use alternate localhost ports. Keep the same offset for every command in a managed deployment. Starting test databases also adds MySQL to an existing three-engine deployment.

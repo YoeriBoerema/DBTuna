@@ -2,6 +2,14 @@
 
 Published downloads are available in [GitHub Releases](https://github.com/YoeriBoerema/DBTuna/releases). Version numbers in the source can be ahead of published VSIX files.
 
+## 0.11.0
+
+[Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.11.0)
+
+- Add MySQL connections, metadata browsing, SQL script execution, bounded results and estimated execution plans with verified TLS support.
+- Include MySQL in the standard test database lifecycle and shared sample data. Start upgrades existing three-engine deployments without replacing their databases.
+- Open execution plan viewers only on request from query results. Optional statistics collection continues without opening editor tabs.
+
 ## 0.10.2
 
 [Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.10.2)
