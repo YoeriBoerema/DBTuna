@@ -31,6 +31,7 @@ export function QuerySection({
   return (
     <section
       key={batchId + ":" + item.index}
+      data-plan-id={item.plan?.id}
       className="query-section"
       aria-label={"Query " + item.index}
     >

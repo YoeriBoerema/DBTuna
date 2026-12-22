@@ -32,9 +32,9 @@ export type OracleDriver = {
   getConnection(config: ConnectionAttributes): Promise<OracleConnection>;
 };
 const driver: OracleDriver = oracledb;
-const columns =
+export const columns =
   "ID, PARENT_ID, POSITION, DEPTH, OPERATION, OPTIONS, OBJECT_OWNER, OBJECT_NAME, OBJECT_ALIAS, OBJECT_TYPE, COST, CARDINALITY, BYTES, CPU_COST, IO_COST, TEMP_SPACE, ACCESS_PREDICATES, FILTER_PREDICATES, PARTITION_START, PARTITION_STOP, DISTRIBUTION, OTHER_TAG, DBMS_LOB.SUBSTR(OTHER_XML, 4000, 1) AS OTHER_XML, CASE WHEN DBMS_LOB.INSTR(OTHER_XML, 'adaptive_plan') > 0 THEN 1 ELSE 0 END AS DBTUNA_ADAPTIVE";
-const runtimeColumns =
+export const runtimeColumns =
   "LAST_STARTS, LAST_OUTPUT_ROWS, LAST_ELAPSED_TIME, LAST_CR_BUFFER_GETS, LAST_CU_BUFFER_GETS, LAST_DISK_READS, LAST_DISK_WRITES, LAST_EXECUTION, LAST_TEMPSEG_SIZE, LAST_DEGREE";
 
 export function oracleConfig(
@@ -162,7 +162,7 @@ export async function withOracle<T>(
   }
 }
 
-async function rows(
+export async function rows(
   connection: OracleConnection,
   sql: string,
   binds: Record<string, string | number> = {},
@@ -180,7 +180,7 @@ async function rows(
 
 // LOB contents and nested cursor rows are not query-plan data. Release their
 // resources without materializing potentially unbounded business result data.
-async function discard(value: unknown): Promise<void> {
+export async function discard(value: unknown): Promise<void> {
   if (value instanceof Readable) {
     if (!value.closed) {
       const closed = once(value, "close");

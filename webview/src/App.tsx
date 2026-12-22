@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ReactFlowProvider } from "@xyflow/react";
 import type { PlanView } from "./graphPresentation";
@@ -21,6 +21,24 @@ function App() {
     revision,
     setRevision,
   } = usePlanContent();
+  const [focusId, setFocusId] = useState<{ id: string }>();
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.data?.type === "FOCUS_PLAN")
+        setFocusId({ id: event.data.planId });
+    };
+    window.addEventListener("message", receive);
+    return () => window.removeEventListener("message", receive);
+  }, []);
+  useEffect(() => {
+    if (focusId)
+      document
+        .querySelectorAll<HTMLElement>("[data-plan-id]")
+        .forEach((element) => {
+          if (element.dataset.planId === focusId.id)
+            element.scrollIntoView({ block: "start" });
+        });
+  }, [focusId, batch]);
   return (
     <main>
       <header>

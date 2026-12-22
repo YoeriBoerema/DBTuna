@@ -28,6 +28,7 @@ export async function collectPostgresRowsAndPlan(
   sql: string,
   fields: FieldDef[],
   kind: "SELECT" | "INSERT",
+  retainData = false,
 ) {
   const query = sql.replace(/;\s*$/, "");
   const table = "dbtuna_result_" + randomBytes(12).toString("hex");
@@ -43,9 +44,44 @@ export async function collectPostgresRowsAndPlan(
   const explained = await client.query(
     `EXPLAIN (ANALYZE TRUE, BUFFERS TRUE, FORMAT JSON, VERBOSE TRUE, COSTS TRUE) CREATE TEMP TABLE ${table} ${names.length ? "(" + names.join(",") + ")" : ""} ON COMMIT DROP AS ${source}`,
   );
-  const raw = bounded(explained.rows[0]["QUERY PLAN"]);
-  const collector = new ResultCollector();
-  collector.start(fields.map((field) => field.name));
+  let raw: unknown;
+  try {
+    raw = bounded(explained.rows[0]["QUERY PLAN"]);
+  } catch (error) {
+    if (!retainData) throw error;
+  }
+  const collector = new ResultCollector(retainData);
+  collector.start(
+    fields.map((field) => field.name),
+    fields.map((field) =>
+      [20, 21, 23, 700, 701, 1700].includes(field.dataTypeID)
+        ? "numeric"
+        : [114, 3802].includes(field.dataTypeID)
+          ? "json"
+          : "text",
+    ),
+  );
+  if (retainData) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const config = {
+          text: `SELECT ${names.join(",")} FROM pg_temp.${table} ORDER BY ctid`,
+          rowMode: "array" as const,
+        };
+        const read = new Query(config, (error) =>
+          error ? reject(error) : resolve(),
+        );
+        read.on("row", (values: unknown[]) => collector.row(values));
+        client.query(read);
+      });
+      collector.results.notice =
+        "Live plan timings include one-time result materialization.";
+      return { raw, results: collector.results };
+    } catch (error) {
+      collector.dispose();
+      throw error;
+    }
+  }
   // Only bounded previews cross the wire; the user statement already completed
   // once in CTAS. Slicing cells on the server also bounds individual text fields.
   const projection = names

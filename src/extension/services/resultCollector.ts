@@ -1,3 +1,4 @@
+import { resultData } from "./resultData";
 import { Readable } from "node:stream";
 import {
   RESULT_LIMITS,
@@ -9,7 +10,8 @@ export class ResultCollector {
   readonly results: QueryResults = { sets: [] };
   private current?: QueryResultSet;
   private bytes = 0;
-  start(columns: string[]) {
+  constructor(private retainData = false) {}
+  start(columns: string[], types: string[] = []) {
     this.current = undefined;
     if (this.results.sets.length >= RESULT_LIMITS.sets) {
       this.results.notice = "Additional result sets were omitted.";
@@ -31,12 +33,32 @@ export class ResultCollector {
       rowCount: 0,
       truncated: columns.length > RESULT_LIMITS.columns,
     };
+    if (this.retainData) {
+      const kinds = types.slice(0, names.length);
+      this.current.dataId = resultData.create(names, kinds);
+      this.current.retainedRows = 0;
+      this.current.columnTypes = kinds;
+    }
     this.results.sets.push(this.current);
+  }
+  dispose() {
+    for (const set of this.results.sets)
+      if (set.dataId) resultData.drop(set.dataId);
+  }
+  message(text: string) {
+    const messages = (this.results.messages ??= []);
+    if (messages.length < 20) messages.push(text.slice(0, 4096));
   }
   row(values: unknown[]) {
     const set = this.current;
     if (!set) return;
     set.rowCount++;
+    if (set.dataId) {
+      resultData.append(set.dataId, values);
+      const entry = resultData.get(set.dataId);
+      set.retainedRows = entry?.rows.length ?? 0;
+      set.limited = entry?.limited ?? true;
+    }
     if (
       set.rows.length >= RESULT_LIMITS.rows ||
       this.bytes >= RESULT_LIMITS.bytes

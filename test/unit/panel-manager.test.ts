@@ -105,6 +105,11 @@ test("background plan tabs preserve the SQL editor and replay hidden execution o
     items: [{ index: 1, sql: "SELECT 1", status: "complete", plan }],
   };
   manager.showBatch(batch);
+  assert.equal(
+    manager.resultSnapshot(plan.id, "script-request"),
+    plan,
+    "optional script estimates must remain inspectable",
+  );
   const running = {
     type: "EXECUTION_RESULT",
     planId: plan.id,
@@ -119,6 +124,12 @@ test("background plan tabs preserve the SQL editor and replay hidden execution o
   } as const;
   manager.post(running);
   manager.post(complete);
+  assert.equal(manager.resultSnapshot(plan.id, "request"), plan);
+  assert.equal(
+    manager.resultSnapshot(plan.id, "wrong-request"),
+    undefined,
+    "completed plans must match execution identity",
+  );
   assert.equal(messages.length, 0);
   receive({ type: "WEBVIEW_READY" });
   assert.deepEqual(messages, [

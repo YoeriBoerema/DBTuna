@@ -65,28 +65,46 @@ Actual-run results are session-local and there is currently no Export actual pla
 
 All commands below are available in the Command Palette with the `DBTuna:` prefix.
 
-| Command | Purpose |
-| --- | --- |
-| Explain Query | Collect estimated plans from the active editor |
-| Add Connection | Create a typed database profile |
-| Select Connection | Choose the active profile |
-| Manage Connections | Test, update or remove a profile |
-| Load Sample Plan | Open an offline sample |
-| Import Execution Plan | Open a plan or saved batch |
-| Export Execution Plan | Save the loaded plan or estimated batch |
-| AI Assistance | Open the AI settings menu |
-| AI Assistance: Set API Key | Save an OpenAI API key |
-| AI Assistance: Select Model | List account models or enter a model ID |
-| AI Assistance: Remove API Key | Delete the stored key |
+| Command                       | Purpose                                        |
+| ----------------------------- | ---------------------------------------------- |
+| Explain Query                 | Collect estimated plans from the active editor |
+| Add Connection                | Create a typed database profile                |
+| Select Connection             | Choose the active profile                      |
+| Manage Connections            | Test, update or remove a profile               |
+| Load Sample Plan              | Open an offline sample                         |
+| Import Execution Plan         | Open a plan or saved batch                     |
+| Export Execution Plan         | Save the loaded plan or estimated batch        |
+| AI Assistance                 | Open the AI settings menu                      |
+| AI Assistance: Set API Key    | Save an OpenAI API key                         |
+| AI Assistance: Select Model   | List account models or enter a model ID        |
+| AI Assistance: Remove API Key | Delete the stored key                          |
 
 ## Run a query and view results
 
-Select one supported SELECT or INSERT in a SQL editor and run **DBTuna: Run Query** from the Command Palette or editor menu. With no selection, the document must contain one eligible statement. The connection picker applies when needed; execution has no additional warning popup. INSERT commits successful writes. DBTuna keeps the execution plan in a background tab in the SQL editor’s group and opens **Query Results** beside Terminal and Output. Click the **DBTuna · Execution plan** tab to inspect the actual plan when needed; Run Query does not create an editor split. Explain Query still opens the plan for immediate inspection. The plan viewer’s existing Run action uses the same collector and also fills Query Results.
+Select SQL or leave the selection empty to run the document using **DBTuna: Run Query**. PostgreSQL, SQL Server and Oracle editor runs execute directly without requiring an estimated plan. Up to 20 statements/server batches execute sequentially on one dedicated connection. SQL Server uses GO batches; PostgreSQL preserves dollar-quoted bodies; Oracle preserves slash-delimited PL/SQL/modules. Client scripting commands are excluded as described in the engine guides.
 
-The grid distinguishes NULL from empty strings and preserves duplicate headers. Only row count and duration are displayed below the table. The row count also indicates how many rows are shown when the preview is limited. Cancel query stops the active execution; the view toolbar’s Clear Query Results action removes the latest preview. Results stay in memory for the current extension session and are replaced on the next run. They are never saved in plan files, VS Code state, logs or AI payloads.
+Each returned dataset has its own native bottom-panel Result tab beside Terminal and Output, including multiple datasets from one execution. The next run closes all old result tabs before revealing new ones. Completed datasets remain visible within the run after an error/cancellation; later statements are skipped. There are 20 native result slots; excess datasets reuse finished slots, preferring datasets over queued placeholders. Close Result removes one completed dataset. Clear Completed Query Results leaves pending/running work alone.
 
-Previews retain at most 1,000 rows and 200 columns per result set, 4,096 characters per cell and a shared 2 MiB data budget (up to 20 result sets). The row count identifies a limited row preview; long cell values end in an ellipsis. Oracle LOB contents are not loaded; a placeholder is shown. SQL Server and Oracle drain the full result stream to finish runtime counters.
+SQL Server uses its normal transaction behavior; PostgreSQL respects explicit BEGIN/COMMIT/ROLLBACK. Oracle editor scripts autocommit each successful statement. Closing a script session rolls back remaining uncommitted transactions where applicable. Earlier committed work and external effects are not undone by a later error/cancellation. These are run-scoped sessions; persistent sessions and a Commit/Rollback toolbar are not implemented.
 
-PostgreSQL requires TEMP privilege: a generated transaction-local temporary table captures the query once under EXPLAIN ANALYZE, then a bounded preview is read before COMMIT drops the table. Parse/Describe obtains headers without executing the SQL. Plan timings include materialization and can differ from a standalone SELECT. INSERT without RETURNING completes without a dataset.
+### Optional live statistics
 
-Run Query uses the existing actual-plan statement restrictions. SQL Server statements that provide no graphical operators (including some constant-only SELECTs) cannot currently use this workflow; DBTuna reports that limitation without fabricating a plan.
+In VS Code Settings, search for **DBTuna: Collect Live Statistics** (dbtuna.collectLiveStatistics). It is **off by default** and sampled for the run. Ordinary execution neither opens an execution-plan tab nor requires plan privileges.
+
+When enabled, DBTuna attempts STATISTICS XML on SQL Server when SHOWPLAN is available and exact tagged cursor statistics on Oracle when diagnostic access is available. Eligible PostgreSQL SELECT/INSERT RETURNING statements outside explicit transactions can execute once through transaction-local TEMP materialization under EXPLAIN ANALYZE. This requires TEMP privilege and plan timings include materialization. Other PostgreSQL statements may have a labelled estimate or no plan; diagnostics never replay executed SQL or take over a script-owned transaction. Missing/unparseable optional diagnostics do not fail successful SQL. Business SQL and transport failures still stop the run and preserve outcome guidance.
+
+**Show execution plan** opens an available plan. Explain Query remains estimate-only. The plan viewer's inline-confirmed actual-run workflow is a separate explicit profiling action and retains its query-only restrictions; it is not controlled by the editor setting.
+
+### Browse the grid
+
+The initial preview is bounded to 1,000 rows, 200 columns and 2 MiB per execution. **Load more** requests up to 1,000 additional rows from the host's retained dataset; browsing never repeats SQL or holds a database transaction open. The grid virtualizes visible rows to keep large loaded datasets responsive.
+
+Click a cell, Shift-click/drag to select a range, or use arrow keys and Shift+arrows. Ctrl/Cmd+A selects loaded rows; Ctrl/Cmd+C or **Copy selection** copies the range, optionally including headings. Drag a column separator or focus it and use Left/Right to resize. Column headings sort retained rows; **Filter retained rows** searches the retained dataset. **Find in loaded rows** (Ctrl/Cmd+F) and Find next navigate loaded matches. Sorting/filtering does not change or rerun SQL and covers retained data, not omitted database rows.
+
+Double-click a cell or press Enter to inspect its retained value. NULL and empty strings remain distinct. JSON can be formatted in the inspector; binary values are shown as hex, and column type information is retained when the driver supplies it. Large integers/decimals sort without conversion to JavaScript floating-point values. Values still reflect the database driver's decoding semantics.
+
+Up to 100,000 rows per dataset share a 64 MiB host retained-data budget. Retained text values are bounded to 1 MiB characters. Oracle LOB reads are bounded to approximately 1 MiB per value and 4 MiB per fetched row; structured values have traversal/size limits. Partial values are labelled in the inspector. The footer shows returned, loaded and retained row counts, duration and retention-limit status. Rows beyond retention limits are unavailable for browsing/export. The budget limits retained data, not every transient allocation made by drivers.
+
+**Export CSV** and **Export JSON** use the native save dialog and export retained rows matching the current filter and order, including retained rows not yet loaded in the grid. They never query the database again. CSV quotes text and preserves empty strings; JSON uses columns, columnTypes and row arrays to preserve duplicate headings and textual numeric precision. A stale/closed tab cannot write a result selected after its run was replaced. Clipboard output is limited to 4 MiB.
+
+Result data stays in session memory and is released on close, replacement or extension shutdown. It is not included in plans, VS Code persisted state, logs or AI requests. Explicit result export is the only persistence path. PostgreSQL script transport has a roughly 65 MiB cumulative wire budget in addition to retained-data limits; very large responses can still fail that bound. SQL Server/PostgreSQL messages appear in a collapsed Server messages section; no-dataset statements show affected rows and duration.

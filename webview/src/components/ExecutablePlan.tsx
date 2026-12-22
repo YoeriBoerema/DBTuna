@@ -28,23 +28,27 @@ export function ExecutablePlan({
   return (
     <div className="executable-plan">
       <div className="execution-controls">
-        <div role="tablist" aria-label="Plan measurements">
-          <button
-            role="tab"
-            aria-selected={mode === "estimated"}
-            onClick={() => setMode("estimated")}
-          >
-            Estimated
-          </button>
-          <button
-            role="tab"
-            aria-selected={mode === "actual"}
-            disabled={!actual}
-            onClick={() => setMode("actual")}
-          >
-            Actual
-          </button>
-        </div>
+        {plan.application.planKind === "actual" ? (
+          <span>Actual execution plan</span>
+        ) : (
+          <div role="tablist" aria-label="Plan measurements">
+            <button
+              role="tab"
+              aria-selected={mode === "estimated"}
+              onClick={() => setMode("estimated")}
+            >
+              Estimated
+            </button>
+            <button
+              role="tab"
+              aria-selected={mode === "actual"}
+              disabled={!actual}
+              onClick={() => setMode("actual")}
+            >
+              Actual
+            </button>
+          </div>
+        )}
         <button
           disabled={pending || plan.application.executionAvailable !== true}
           title={

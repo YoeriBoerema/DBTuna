@@ -468,6 +468,7 @@ test("editor and plan-viewer runs publish datasets separately from plan messages
   );
   assert.deepEqual(events.at(-1), {
     requestId: "editor",
+    planId: plan.id,
     connectionLabel: profile.name,
     status: "complete",
     elapsedMs:

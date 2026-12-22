@@ -1,3 +1,9 @@
+import { verifyResultBrowsing } from "../helpers/resultBrowsing";
+import {
+  executeSqlServerScript,
+  splitSqlServerScript,
+} from "../../src/extension/services/sqlServerScripts";
+import type { QueryResultsEvent } from "../../packages/plan-core/src/queryResults";
 import { verifyMetadata } from "../helpers/metadata";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -36,6 +42,67 @@ test(
       user: "sa",
       ssl: "trust",
     };
+    await t.test(
+      "scripts preserve GO/session state and complete without graphical plans",
+      async () => {
+        const fn = "dbo.dbtuna_script_" + randomUUID().replaceAll("-", "");
+        const events: QueryResultsEvent[] = [];
+        try {
+          await executeSqlServerScript(
+            p,
+            password,
+            splitSqlServerScript(`CREATE OR ALTER FUNCTION ${fn}(@n int) RETURNS int AS BEGIN IF @n IS NULL RETURN 0; RETURN @n + 1; END
+GO
+CREATE TABLE #script_rows(id int); INSERT INTO #script_rows VALUES(1),(2);
+GO
+SELECT ${fn}(2) AS value; SELECT * FROM #script_rows ORDER BY id;
+GO
+SELECT 42 AS constant; SELECT 43 AS second; SELECT 44 AS third;
+GO
+SELECT 1 / 0;
+GO
+SELECT 99;`),
+            new AbortController().signal,
+            (event) => events.push(event),
+            () => {},
+            () => {},
+          );
+          const finished = events.filter(
+            (event) => event.status !== "running" && event.status !== "pending",
+          );
+          assert.deepEqual(
+            finished.map((event) => event.status),
+            [
+              "complete",
+              "complete",
+              "complete",
+              "complete",
+              "error",
+              "skipped",
+            ],
+          );
+          const triple = finished[3];
+          assert.equal(triple.status, "complete");
+          if (triple.status === "complete")
+            assert.deepEqual(
+              triple.results.sets.map((set) => set.rows),
+              [[["42"]], [["43"]], [["44"]]],
+            );
+          const selected = finished[2];
+          assert.equal(selected.status, "complete");
+          if (selected.status === "complete")
+            assert.deepEqual(
+              selected.results.sets.map((set) => set.rows),
+              [[["3"]], [["1"], ["2"]]],
+            );
+        } finally {
+          await withSqlServer(p, password, (query) =>
+            query(`DROP FUNCTION IF EXISTS ${fn}`),
+          );
+        }
+      },
+    );
+    await verifyResultBrowsing(p, password);
     const table = "dbo.dbtuna_test_" + randomUUID().replaceAll("-", "");
     await withSqlServer(p, password, async (query) => {
       await query(

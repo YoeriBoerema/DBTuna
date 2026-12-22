@@ -7,7 +7,7 @@ mkdirSync("work", { recursive: true });
 const file = resolve("work/results-preview.html");
 writeFileSync(
   file,
-  `<html style="--vscode-editor-background:#181c25;--vscode-editor-foreground:#dee6f4;--vscode-editorWidget-background:#252c39;--vscode-panel-border:#3a4457;--vscode-button-background:#1768a6;--vscode-button-foreground:white"><head><link rel="stylesheet" href="../dist/results.css"></head><body><div id="root"></div><script>window.__messages=[];window.acquireVsCodeApi=()=>({postMessage:m=>window.__messages.push(m),setState:()=>{throw Error('Results must not be persisted')}})</script><script src="../dist/results.js"></script></body></html>`,
+  `<html style="--vscode-editor-background:#181c25;--vscode-editor-foreground:#dee6f4;--vscode-editorWidget-background:#252c39;--vscode-panel-border:#3a4457;--vscode-button-background:#1768a6;--vscode-button-foreground:white"><head><link rel="stylesheet" href="../dist/results.css"></head><body><div id="root"></div><script>window.__messages=[];window.acquireVsCodeApi=()=>({postMessage:m=>{window.__messages.push(m);if(window.__host)window.__host(m)},setState:()=>{throw Error('Results must not be persisted')}})</script><script src="../dist/results.js"></script></body></html>`,
 );
 const browser = await chromium.launch({
   executablePath: process.env.DBTUNA_BROWSER,
@@ -106,6 +106,192 @@ try {
     error: "Query cancelled safely.",
   });
   await page.getByRole("alert").waitFor();
+  await send({
+    requestId: "native-one",
+    status: "complete",
+    planId: "plan1",
+    elapsedMs: 10,
+    results: {
+      sets: [
+        { columns: ["first"], rows: [["one"]], rowCount: 1, truncated: false },
+      ],
+    },
+  });
+  await page.getByRole("cell", { name: "one", exact: true }).waitFor();
+  assert.equal(await page.getByRole("tablist").count(), 0);
+  await page.getByRole("button", { name: "Show execution plan" }).click();
+  assert.ok(
+    await page.evaluate(() =>
+      window.__messages.some(
+        (message) =>
+          message.type === "PLAN" && message.requestId === "native-one",
+      ),
+    ),
+  );
+  await page.evaluate(() => {
+    const source = Array.from({ length: 5000 }, (_v, index) => [
+      String(index),
+      "row " + index,
+    ]);
+    window.__host = (message) => {
+      if (message.type === "FETCH") {
+        let indices = source
+          .map((_row, index) => index)
+          .filter(
+            (index) =>
+              !message.filter ||
+              source[index].some((value) => value.includes(message.filter)),
+          );
+        if (message.column === 0 && message.descending) indices.reverse();
+        const selected = indices.slice(message.offset, message.offset + 1000);
+        window.postMessage(
+          {
+            type: "PAGE",
+            requestId: message.requestId,
+            payload: {
+              rows: selected.map((index) => source[index]),
+              rowIndices: selected,
+              total: indices.length,
+              offset: message.offset,
+              token: message.token,
+              retainedRows: 5000,
+              columnTypes: ["integer", "text"],
+              limited: false,
+            },
+          },
+          "*",
+        );
+      }
+      if (message.type === "CELL")
+        window.postMessage(
+          {
+            type: "CELL_VALUE",
+            requestId: message.requestId,
+            payload: {
+              value: "full value " + "x".repeat(8000),
+              kind: "text",
+              truncated: false,
+            },
+          },
+          "*",
+        );
+    };
+  });
+  await send({
+    requestId: "large-grid",
+    status: "complete",
+    elapsedMs: 50,
+    results: {
+      sets: [
+        {
+          columns: ["id", "value"],
+          columnTypes: ["integer", "text"],
+          rows: Array.from({ length: 1000 }, (_v, index) => [
+            String(index),
+            "row " + index,
+          ]),
+          rowCount: 5000,
+          truncated: true,
+          dataId: "retained-data",
+          retainedRows: 5000,
+        },
+      ],
+    },
+  });
+  await page.getByRole("button", { name: "Load more", exact: true }).click();
+  await page
+    .getByText("5.000 rows returned (2.000 loaded)", { exact: true })
+    .or(page.getByText("5,000 rows returned (2,000 loaded)", { exact: true }))
+    .waitFor();
+  assert.ok(
+    (await page.locator("tbody tr").count()) < 50,
+    "grid must virtualize loaded rows",
+  );
+  await page.getByRole("button", { name: "Sort by id", exact: true }).click();
+  await page.getByRole("button", { name: "Sort by id", exact: true }).click();
+  await page.getByRole("cell", { name: "4999", exact: true }).waitFor();
+  await page
+    .getByRole("textbox", { name: "Filter retained rows", exact: true })
+    .fill("row 499");
+  await page.getByText(/11 matching retained rows/).waitFor();
+  const cells = page.locator("tbody tr").first().locator("td");
+  await cells.nth(0).click();
+  await cells.nth(1).click({ modifiers: ["Shift"] });
+  await page
+    .getByRole("button", { name: "Copy selection", exact: true })
+    .click();
+  assert.ok(
+    await page.evaluate(() =>
+      window.__messages.some(
+        (message) =>
+          message.type === "COPY" &&
+          message.rows[0] === 4999 &&
+          message.columns.length === 2 &&
+          message.headers,
+      ),
+    ),
+  );
+  await cells.nth(1).dblclick();
+  await page.getByRole("dialog", { name: "Cell value" }).waitFor();
+  assert.ok(
+    (
+      await page
+        .getByRole("textbox", { name: "Full retained value" })
+        .inputValue()
+    ).length > 8000,
+  );
+  await page.getByRole("button", { name: "Close value" }).click();
+  const header = page.getByRole("columnheader", { name: "id", exact: true });
+  const oldWidth = (await header.boundingBox()).width;
+  await page.getByRole("separator", { name: "Resize id", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  assert.ok((await header.boundingBox()).width > oldWidth);
+  await page.getByRole("button", { name: "Export CSV", exact: true }).click();
+  await page.getByRole("button", { name: "Export JSON", exact: true }).click();
+  assert.ok(
+    await page.evaluate(() =>
+      window.__messages.some(
+        (message) =>
+          message.type === "EXPORT" &&
+          message.format === "csv" &&
+          message.filter === "row 499",
+      ),
+    ),
+  );
+  await page.getByRole("region", { name: "Scrollable result set 1" }).focus();
+  await page.keyboard.press("Control+f");
+  assert.equal(
+    await page
+      .getByRole("textbox", { name: "Search loaded rows" })
+      .evaluate((element) => element === document.activeElement),
+    true,
+  );
+  await page
+    .getByRole("textbox", { name: "Search loaded rows" })
+    .fill("row 4999");
+  await page
+    .getByRole("button", { name: "Find next (1)", exact: true })
+    .click();
+  await page.evaluate(() =>
+    window.postMessage(
+      {
+        type: "PAGE",
+        requestId: "large-grid",
+        payload: {
+          token: 0,
+          offset: 0,
+          rows: [["stale", "stale"]],
+          rowIndices: [0],
+          total: 1,
+        },
+      },
+      "*",
+    ),
+  );
+  assert.equal(
+    await page.getByRole("cell", { name: "stale", exact: true }).count(),
+    0,
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Query results: grid, duplicate headers, NULL/empty values, safe text, truncation, cancellation, clearing and empty datasets verified.",

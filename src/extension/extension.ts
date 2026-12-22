@@ -1,3 +1,4 @@
+import { ResultPlanSnapshots } from "./webview/resultPlanSnapshots";
 import { TestDatabases } from "./services/testDatabases";
 import { QueryResultsView } from "./webview/queryResultsView";
 import { DatabaseExplorer } from "./metadata/databaseExplorer";
@@ -73,17 +74,29 @@ export async function activate(context: vscode.ExtensionContext) {
         break;
     }
   });
-  const results = new QueryResultsView(context, (id) => execution.cancel(id));
-  context.subscriptions.push(
-    results,
-    vscode.window.registerWebviewViewProvider("dbtuna.queryResults", results),
+  const resultPlans = new ResultPlanSnapshots(context, (planId, requestId) =>
+    panels.resultSnapshot(planId, requestId),
   );
+  context.subscriptions.push(resultPlans);
+  const results = new QueryResultsView(
+    context,
+    (id) => {
+      explain?.cancel();
+      execution.cancel(id);
+    },
+    (planId, requestId) => resultPlans.open(planId, requestId),
+    (requestId) => resultPlans.forget(requestId),
+  );
+  context.subscriptions.push(results);
   const execution = new ExecutionManager(
     connections,
     (message) => panels.post(message),
     (id) => !!panels.findPlan(id),
     {
-      results: (event) => results.update(event),
+      results: (event) => {
+        resultPlans.capture(event);
+        return results.update(event);
+      },
       trusted: () => vscode.workspace.isTrusted,
       exportPlan: async (plan) => {
         const uri = await vscode.window.showSaveDialog({
@@ -159,6 +172,10 @@ export async function activate(context: vscode.ExtensionContext) {
     panels,
     execution,
     cancel,
+    (event) => {
+      resultPlans.capture(event);
+      return results.update(event);
+    },
   );
   command("explainQuery", () => explain.explain());
   command("runQuery", () => explain.runQuery());

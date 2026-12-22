@@ -2,7 +2,7 @@
   "name": "dbtuna",
   "displayName": "DBTuna",
   "description": "Inspect PostgreSQL, SQL Server and Oracle execution plans beside your SQL.",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "packageManager": "pnpm@11.25.0",
   "publisher": "dbtuna-local",
   "license": "SEE LICENSE IN LICENSE",
@@ -24,8 +24,7 @@
   "activationEvents": [
     "onStartupFinished",
     "onView:dbtuna.databaseExplorer",
-    "onCommand:dbtuna.doom",
-    "onView:dbtuna.queryResults"
+    "onCommand:dbtuna.doom"
   ],
   "workspaces": [
     "packages/*"
@@ -65,6 +64,12 @@
           "scope": "window",
           "title": "Always Show Database Explorer",
           "description": "Reveal the Database Explorer when VS Code starts. Enabling this setting also reveals it immediately."
+        },
+        "dbtuna.collectLiveStatistics": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Attempt runtime plans/statistics while executing editor SQL. Off by default. PostgreSQL eligible queries outside explicit transactions use one-time TEMP materialization when permitted; other statements may have only estimated or no plans. SQL is never replayed to collect a plan. Explicit plan-viewer profiling is unchanged."
         }
       }
     },
@@ -170,9 +175,149 @@
       },
       {
         "command": "dbtuna.clearQueryResults",
-        "title": "Clear Query Results",
+        "title": "Clear Completed Query Results",
         "category": "DBTuna",
         "icon": "$(clear-all)"
+      },
+      {
+        "command": "dbtuna.closeQueryResult1",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished1"
+      },
+      {
+        "command": "dbtuna.closeQueryResult2",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished2"
+      },
+      {
+        "command": "dbtuna.closeQueryResult3",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished3"
+      },
+      {
+        "command": "dbtuna.closeQueryResult4",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished4"
+      },
+      {
+        "command": "dbtuna.closeQueryResult5",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished5"
+      },
+      {
+        "command": "dbtuna.closeQueryResult6",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished6"
+      },
+      {
+        "command": "dbtuna.closeQueryResult7",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished7"
+      },
+      {
+        "command": "dbtuna.closeQueryResult8",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished8"
+      },
+      {
+        "command": "dbtuna.closeQueryResult9",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished9"
+      },
+      {
+        "command": "dbtuna.closeQueryResult10",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished10"
+      },
+      {
+        "command": "dbtuna.closeQueryResult11",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished11"
+      },
+      {
+        "command": "dbtuna.closeQueryResult12",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished12"
+      },
+      {
+        "command": "dbtuna.closeQueryResult13",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished13"
+      },
+      {
+        "command": "dbtuna.closeQueryResult14",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished14"
+      },
+      {
+        "command": "dbtuna.closeQueryResult15",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished15"
+      },
+      {
+        "command": "dbtuna.closeQueryResult16",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished16"
+      },
+      {
+        "command": "dbtuna.closeQueryResult17",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished17"
+      },
+      {
+        "command": "dbtuna.closeQueryResult18",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished18"
+      },
+      {
+        "command": "dbtuna.closeQueryResult19",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished19"
+      },
+      {
+        "command": "dbtuna.closeQueryResult20",
+        "title": "Close Result",
+        "category": "DBTuna",
+        "icon": "$(close)",
+        "enablement": "dbtuna.resultFinished20"
       }
     ],
     "menus": {
@@ -236,8 +381,103 @@
           "group": "navigation@10"
         },
         {
-          "command": "dbtuna.clearQueryResults",
+          "command": "dbtuna.closeQueryResult1",
           "when": "view == dbtuna.queryResults",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult2",
+          "when": "view == dbtuna.queryResults2",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult3",
+          "when": "view == dbtuna.queryResults3",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult4",
+          "when": "view == dbtuna.queryResults4",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult5",
+          "when": "view == dbtuna.queryResults5",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult6",
+          "when": "view == dbtuna.queryResults6",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult7",
+          "when": "view == dbtuna.queryResults7",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult8",
+          "when": "view == dbtuna.queryResults8",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult9",
+          "when": "view == dbtuna.queryResults9",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult10",
+          "when": "view == dbtuna.queryResults10",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult11",
+          "when": "view == dbtuna.queryResults11",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult12",
+          "when": "view == dbtuna.queryResults12",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult13",
+          "when": "view == dbtuna.queryResults13",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult14",
+          "when": "view == dbtuna.queryResults14",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult15",
+          "when": "view == dbtuna.queryResults15",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult16",
+          "when": "view == dbtuna.queryResults16",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult17",
+          "when": "view == dbtuna.queryResults17",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult18",
+          "when": "view == dbtuna.queryResults18",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult19",
+          "when": "view == dbtuna.queryResults19",
+          "group": "navigation"
+        },
+        {
+          "command": "dbtuna.closeQueryResult20",
+          "when": "view == dbtuna.queryResults20",
           "group": "navigation"
         }
       ],
@@ -288,6 +528,86 @@
         {
           "command": "dbtuna.makeActiveConnection",
           "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult1",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult2",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult3",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult4",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult5",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult6",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult7",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult8",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult9",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult10",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult11",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult12",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult13",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult14",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult15",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult16",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult17",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult18",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult19",
+          "when": "false"
+        },
+        {
+          "command": "dbtuna.closeQueryResult20",
+          "when": "false"
         }
       ],
       "dbtuna.testDatabases": [
@@ -328,7 +648,160 @@
         {
           "type": "webview",
           "id": "dbtuna.queryResults",
-          "name": "Query Results"
+          "name": "Result 1",
+          "when": "dbtuna.result1"
+        }
+      ],
+      "dbtuna-query-results-2": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults2",
+          "name": "Result 2",
+          "when": "dbtuna.result2"
+        }
+      ],
+      "dbtuna-query-results-3": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults3",
+          "name": "Result 3",
+          "when": "dbtuna.result3"
+        }
+      ],
+      "dbtuna-query-results-4": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults4",
+          "name": "Result 4",
+          "when": "dbtuna.result4"
+        }
+      ],
+      "dbtuna-query-results-5": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults5",
+          "name": "Result 5",
+          "when": "dbtuna.result5"
+        }
+      ],
+      "dbtuna-query-results-6": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults6",
+          "name": "Result 6",
+          "when": "dbtuna.result6"
+        }
+      ],
+      "dbtuna-query-results-7": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults7",
+          "name": "Result 7",
+          "when": "dbtuna.result7"
+        }
+      ],
+      "dbtuna-query-results-8": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults8",
+          "name": "Result 8",
+          "when": "dbtuna.result8"
+        }
+      ],
+      "dbtuna-query-results-9": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults9",
+          "name": "Result 9",
+          "when": "dbtuna.result9"
+        }
+      ],
+      "dbtuna-query-results-10": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults10",
+          "name": "Result 10",
+          "when": "dbtuna.result10"
+        }
+      ],
+      "dbtuna-query-results-11": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults11",
+          "name": "Result 11",
+          "when": "dbtuna.result11"
+        }
+      ],
+      "dbtuna-query-results-12": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults12",
+          "name": "Result 12",
+          "when": "dbtuna.result12"
+        }
+      ],
+      "dbtuna-query-results-13": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults13",
+          "name": "Result 13",
+          "when": "dbtuna.result13"
+        }
+      ],
+      "dbtuna-query-results-14": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults14",
+          "name": "Result 14",
+          "when": "dbtuna.result14"
+        }
+      ],
+      "dbtuna-query-results-15": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults15",
+          "name": "Result 15",
+          "when": "dbtuna.result15"
+        }
+      ],
+      "dbtuna-query-results-16": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults16",
+          "name": "Result 16",
+          "when": "dbtuna.result16"
+        }
+      ],
+      "dbtuna-query-results-17": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults17",
+          "name": "Result 17",
+          "when": "dbtuna.result17"
+        }
+      ],
+      "dbtuna-query-results-18": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults18",
+          "name": "Result 18",
+          "when": "dbtuna.result18"
+        }
+      ],
+      "dbtuna-query-results-19": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults19",
+          "name": "Result 19",
+          "when": "dbtuna.result19"
+        }
+      ],
+      "dbtuna-query-results-20": [
+        {
+          "type": "webview",
+          "id": "dbtuna.queryResults20",
+          "name": "Result 20",
+          "when": "dbtuna.result20"
         }
       ]
     },
@@ -342,8 +815,123 @@
       "panel": [
         {
           "id": "dbtuna-query-results",
-          "title": "Query Results",
-          "icon": "media/icon.svg"
+          "title": "Result 1",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-2",
+          "title": "Result 2",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-3",
+          "title": "Result 3",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-4",
+          "title": "Result 4",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-5",
+          "title": "Result 5",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-6",
+          "title": "Result 6",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-7",
+          "title": "Result 7",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-8",
+          "title": "Result 8",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-9",
+          "title": "Result 9",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-10",
+          "title": "Result 10",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-11",
+          "title": "Result 11",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-12",
+          "title": "Result 12",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-13",
+          "title": "Result 13",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-14",
+          "title": "Result 14",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-15",
+          "title": "Result 15",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-16",
+          "title": "Result 16",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-17",
+          "title": "Result 17",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-18",
+          "title": "Result 18",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-19",
+          "title": "Result 19",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
+        },
+        {
+          "id": "dbtuna-query-results-20",
+          "title": "Result 20",
+          "icon": "media/icon.svg",
+          "hideIfEmpty": true
         }
       ]
     }

@@ -2,6 +2,33 @@
 
 Published downloads are available in [GitHub Releases](https://github.com/YoeriBoerema/DBTuna/releases). Version numbers in the source can be ahead of published VSIX files.
 
+## 0.10.0
+
+[Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.10.0)
+
+- Retain each completed execution’s collected plan independently of its viewer. Show execution plan reopens a read-only viewer without rerunning SQL or restoring execution permissions; sibling datasets share their execution snapshot, and closing/replacing their final result tab releases it.
+
+- Make ordinary Run Query execution independent of estimated plans across PostgreSQL, SQL Server and Oracle. Preserve scripts on a dedicated session; Explain Query and explicit plan-viewer profiling remain separate.
+- Add the collectLiveStatistics setting, off by default. Attempt optional runtime plans on SQL Server/Oracle and eligible PostgreSQL queries outside explicit transactions; PostgreSQL may provide estimates or no plan when actual capture is unavailable. Never replay business SQL for diagnostics.
+- Add a virtualized read-only grid with cell/range selection, keyboard navigation, copy with headers, column resizing, retained-row sorting/filtering, loaded-row search and full retained-value inspection with JSON formatting.
+- Page through a bounded host-memory dataset without executing SQL again. Retain up to 100,000 rows per dataset and a shared 64 MiB retained-data budget; show retention/value limits explicitly.
+- Export filtered/sorted retained data to CSV or JSON using the native save dialog. JSON preserves duplicate headings and textual precision with columns/types/rows arrays. Data stays in session memory unless explicitly exported.
+- Capture SQL Server PRINT/PostgreSQL notices and affected-row counts; read bounded Oracle LOB contents and implicit result cursors. Keep raw database failures, cancellation, stale-tab isolation and cleanup on failed/replaced runs.
+
+## 0.9.1 development previews (unpublished)
+
+- Split every returned result set into its own native Result tab, including several SELECTs in one SQL Server batch or multiple Oracle implicit cursors. Keep dataset-specific grids and row counts while preserving execution identity, independent close behavior and run resets.
+
+- Show each query’s results in its own native VS Code bottom-panel tab beside Terminal and Output, without a nested tab strip. Use up to 20 tabs for the current run, closing all previous result tabs before showing a new run. Serialize visibility changes and ignore retired-run updates. Keep per-tab Close Result and a Clear Completed Query Results command.
+
+- Add shared-session Oracle SQL/PLSQL and PostgreSQL general script execution, preserving module delimiters and returning bounded results. Oracle collects optional runtime plans and implicit result cursors; PostgreSQL general scripts respect explicit transactions and may collect labelled estimates without replaying executed statements. Existing PostgreSQL supported query-only runs retain actual plans.
+
+- Execute general SQL Server scripts from the editor, preserving GO batches on one connection. Return bounded datasets and optional runtime plans; successful no-plan batches no longer fail. Explain and plan-viewer execution retain their existing restrictions.
+
+- Run up to 20 selected SELECT/INSERT statements sequentially, with a separate Query Results tab and actual plan for each statement.
+- Retain completed results, stop after the first error or cancellation, and label remaining statements as skipped. Successful earlier INSERTs remain committed; statements use dedicated connections rather than a shared transaction/session.
+- Open the matching plan from each results tab. Batch results remain session-local and bounded per statement.
+
 ## 0.9.0
 
 [Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.9.0)

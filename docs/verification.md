@@ -2,6 +2,34 @@
 
 [Documentation](README.md) · [Development](development.md)
 
+## 0.10.0 execution/grid verification — 22 December 2026
+
+200 unit tests passed, including independent execution/configuration, stale request isolation, one-result-set-per-native-tab routing, asynchronous run reset, retained-data cleanup, exact integer/decimal sorting, clipboard/export formatting, cache limits and paging. The full formatting/type/lint/build/browser/VS Code verification passed; the added decimal/cleanup regression and final metadata changes also passed focused checks and the complete unit suite.
+
+All 12 browser suites passed. Result-grid checks cover virtualized rendering for 5,000 retained rows, loading another page, sort/filter/search, keyboard selection/copy, column resizing, full retained-value inspection, JSON/CSV export requests, duplicate headers, NULL/empty strings and stale page rejection. Native VS Code 1.101.0 smoke checks repeatedly opened/closed Result 1–3, verified background plan placement, and confirmed retained plans reopen after close in the same editor group without affecting sibling viewers.
+
+All 16 live PostgreSQL 18.4, SQL Server 2022 and Oracle Free integration checks passed on fresh disposable localhost instances. Expanded helpers verified 2,505 retained rows with statistics off, cached paging, full retained values, and actual runtime plans with statistics on when permitted. Oracle bounded CLOB reading and implicit cursor handling passed; PostgreSQL script tests preserved explicit rollback and a sequence counter confirmed no replay. Owned test resources were removed; the managed deployment was untouched.
+
+Browsing pages are served from post-execution session memory, not a live database cursor. Retention and transport limits remain explicit. This does not establish persistent-session/manual-commit toolbar behavior, editable-grid support or compatibility with additional server versions. See [getting started](getting-started.md#run-a-query-and-view-results) for the current workflow and limits.
+
+## 0.9.1 batch execution verification — 22 December 2026
+
+The full verification run passed formatting, TypeScript, lint, 188 unit tests, all 12 browser suites and isolated VS Code 1.101.0 activation. An additional host-side results-view regression passed separately, covering retained tabs, plan/cancel routing, Clear guards and retired request handling.
+
+Browser checks cover selecting successful, failed and skipped result tabs, preserving earlier datasets, and routing Show execution plan to the matching request. Coordinator tests cover sequential order, stopping after failure/cancellation, rejecting concurrent batches and cancellation during planning.
+
+A live batch on a fresh disposable PostgreSQL instance verified that an INSERT commits, a following SELECT sees its row, a runtime error stops the final INSERT, and result events retain statement/plan identities. The owned container was removed afterward. This batch orchestration check used a test-provided planned batch; it was not a full SQL-editor-to-database UI test. All three live engine suites passed for 0.9.0; the new batch orchestration was not rerun live against SQL Server or Oracle. The 0.9.1 VSIX was built, archive-verified and installed locally; it is not yet a published release.
+
+## 0.9.0 release verification — 21 December 2026
+
+187 unit tests, all 12 browser suites, formatting, TypeScript, lint, builds and isolated VS Code 1.101.0 activation passed. All 15 live integration checks passed against fresh disposable PostgreSQL 18.4, SQL Server 2022 and Oracle Free 23.26.3 instances, using alternate localhost ports while the managed test deployment remained running. The Oracle permission-error expectation was updated to check its raw database error. Owned test containers were removed afterward.
+
+The pnpm audit reported zero known vulnerabilities at verification time. The published VSIX and GitHub asset digest were verified, and v0.9.0 was pushed to main and tagged. The release includes bounded query results, background plan tabs, connection activation, managed test-database controls, automatic fresh-deployment seeding and raw database errors. Later source changes are listed in the [changelog](../CHANGELOG.md).
+
+## Historical verification
+
+The dated sections below record earlier releases; their test totals and behavior are not current-source claims. Current execution and error handling are described in [security](security.md) and [getting started](getting-started.md).
+
 ## 0.8.4 dependency security verification — 21 December 2026
 
 - Frozen pnpm install and full dependency audit passed: zero known vulnerabilities.
@@ -35,18 +63,18 @@ Verification recorded **23 October 2026** for **0.7.1** Source version: [build i
 
 ## Release checks
 
-| Check | Result and scope |
-| --- | --- |
-| Unit tests | 120 passed, including Oracle lexical boundaries, adapters, analysis, collector protocol, commit/rollback, cancellation, LOB cleanup and bundled Thin driver transport |
-| Formatting, TypeScript and ESLint | Passed |
-| Host and webview | Built successfully; Oracle driver and notices are bundled |
-| Browser suites | All nine passed in isolated headless Edge, including Oracle query sections, inline execution confirmation, actual/estimated switching and finding navigation |
-| PostgreSQL integration | Passed on disposable Docker PostgreSQL 18.4, including unchanged estimate row counts, SELECT/INSERT actual plans, committed INSERT, rollback and cancellation |
-| VS Code activation | Passed in isolated VS Code 1.96.4; commands, sample panel and SQL editor |
-| VSIX | Manifest, archived runtime hashes and Oracle license/notice entries verified before upload |
-| Live Oracle | Post-release Docker run: all seven checks passed on Oracle Free 23.26.3.0.0; see below |
-| Live SQL Server | Post-release disposable Docker suite passed on SQL Server 2022, build 16.0.4275.2 |
-| Live OpenAI | Not run; mock transport coverage remains |
+| Check                             | Result and scope                                                                                                                                                      |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unit tests                        | 120 passed, including Oracle lexical boundaries, adapters, analysis, collector protocol, commit/rollback, cancellation, LOB cleanup and bundled Thin driver transport |
+| Formatting, TypeScript and ESLint | Passed                                                                                                                                                                |
+| Host and webview                  | Built successfully; Oracle driver and notices are bundled                                                                                                             |
+| Browser suites                    | All nine passed in isolated headless Edge, including Oracle query sections, inline execution confirmation, actual/estimated switching and finding navigation          |
+| PostgreSQL integration            | Passed on disposable Docker PostgreSQL 18.4, including unchanged estimate row counts, SELECT/INSERT actual plans, committed INSERT, rollback and cancellation         |
+| VS Code activation                | Passed in isolated VS Code 1.96.4; commands, sample panel and SQL editor                                                                                              |
+| VSIX                              | Manifest, archived runtime hashes and Oracle license/notice entries verified before upload                                                                            |
+| Live Oracle                       | Post-release Docker run: all seven checks passed on Oracle Free 23.26.3.0.0; see below                                                                                |
+| Live SQL Server                   | Post-release disposable Docker suite passed on SQL Server 2022, build 16.0.4275.2                                                                                     |
+| Live OpenAI                       | Not run; mock transport coverage remains                                                                                                                              |
 
 Oracle Free 23.26.3 runtime behavior and restricted-grant paths are now live-tested. Oracle 19c, TCPS/wallets and RAC/PDB edge cases still require verification. See [Oracle setup and Docker integration](oracle-support.md).
 

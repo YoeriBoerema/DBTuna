@@ -1,5 +1,7 @@
 # DBTuna security analysis and LLM remediation specifications
 
+Historical record: the evidence and remediation claims below describe the dated release. Later user-authorized behavior removes host modal execution warnings and displays raw database messages. See [current security behavior](../security.md) and [current verification](../verification.md) for the present implementation.
+
 Reviewed 29 October 2026. Target: DBTuna 0.8.0, local Git checkout at commit `313408077937bd586aceaba7a1d489dcc01db1ec`, repository `https://github.com/YoeriBoerema/DBTuna`. Findings apply to this source snapshot, not necessarily the latest GitHub branch or a published VSIX.
 
 **Remediation update — v0.8.1:** SEC-001 through SEC-004 have been addressed. The sections below preserve the original assessment and evidence limits. Current regression coverage is in `test/unit/security.test.ts` and `test/unit/postgres-budget.test.ts`; `probes.mjs` now launches these regressions instead of asserting vulnerable behavior. PostgreSQL wire limits are enforced before the real driver's parser for both plaintext and verified TLS. See `RELEASE-VERIFICATION.md` for final release validation.
@@ -8,12 +10,12 @@ The subsequent automated dependency audit identified five transitive-package adv
 
 ## Results
 
-| ID | Severity | Issue | Evidence / qualification |
-| --- | --- | --- | --- |
-| SEC-001 | **Medium** | Actual SQL execution confirmation exists only in the webview | Host bypass reproduced with mocks; exploitation requires control of the existing plan webview. Conditional security boundary weakness. |
-| SEC-002 | **Medium** | PostgreSQL plan responses are buffered without a response byte budget | Oversized response and object validation bypass reproduced with mocks; memory exhaustion is an inferred consequence. |
-| SEC-003 | **Medium** | Raw database errors reach UI and exportable batch data | Sentinel disclosure reproduced with mocks; actual sensitive content depends on database errors. |
-| SEC-004 | **Low** | New connections suggest database administrator usernames | Confirmed in wizard source; unsafe default, not an authentication bypass. |
+| ID      | Severity   | Issue                                                                 | Evidence / qualification                                                                                                               |
+| ------- | ---------- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| SEC-001 | **Medium** | Actual SQL execution confirmation exists only in the webview          | Host bypass reproduced with mocks; exploitation requires control of the existing plan webview. Conditional security boundary weakness. |
+| SEC-002 | **Medium** | PostgreSQL plan responses are buffered without a response byte budget | Oversized response and object validation bypass reproduced with mocks; memory exhaustion is an inferred consequence.                   |
+| SEC-003 | **Medium** | Raw database errors reach UI and exportable batch data                | Sentinel disclosure reproduced with mocks; actual sensitive content depends on database errors.                                        |
+| SEC-004 | **Low**    | New connections suggest database administrator usernames              | Confirmed in wizard source; unsafe default, not an authentication bypass.                                                              |
 
 **No High-severity exploit was established.** Medium findings have meaningful prerequisites; none establishes unauthenticated remote access, arbitrary file execution, or a working XSS exploit. SEC-001 in particular must not be described as an imported-plan-to-execution exploit.
 
@@ -154,10 +156,10 @@ The checkout has no installed `node_modules`, and `npm` is unavailable on PATH. 
 
 The lockfile resolves `fast-xml-parser` to **5.11.2**. Two relevant published advisories were checked:
 
-| Advisory | Published affected range | Conclusion for locked 5.11.2 |
-| --- | --- | --- |
-| [CVE-2026-73569 / GHSA-8r6m-32jq-jx6q](https://github.com/advisories/GHSA-8r6m-32jq-jx6q) | `>=5.9.3, <5.10.1` | Outside affected range. |
-| [CVE-2026-26278 / GHSA-jmr7-xgp7-cmfj](https://github.com/advisories/GHSA-jmr7-xgp7-cmfj) | `>=4.1.3, <4.5.4` or `>=5.0.0, <5.3.6` | Outside affected ranges. |
+| Advisory                                                                                  | Published affected range               | Conclusion for locked 5.11.2 |
+| ----------------------------------------------------------------------------------------- | -------------------------------------- | ---------------------------- |
+| [CVE-2026-73569 / GHSA-8r6m-32jq-jx6q](https://github.com/advisories/GHSA-8r6m-32jq-jx6q) | `>=5.9.3, <5.10.1`                     | Outside affected range.      |
+| [CVE-2026-26278 / GHSA-jmr7-xgp7-cmfj](https://github.com/advisories/GHSA-jmr7-xgp7-cmfj) | `>=4.1.3, <4.5.4` or `>=5.0.0, <5.3.6` | Outside affected ranges.     |
 
 Additionally, DBTuna rejects DTD/entity declarations and disables entity processing in its SQL Server parser. Do not report either CVE as an active finding here. These checks are not a clean bill of health for all direct/transitive dependencies or the vendored DOOM engine/WASM; the vendored binary was not reverse-engineered or fuzzed.
 

@@ -1,17 +1,19 @@
 # DBTuna 0.8.1 security remediation verification
 
+Historical record: the evidence and remediation claims below describe the dated release. Later user-authorized behavior removes host modal execution warnings and displays raw database messages. See [current security behavior](../security.md) and [current verification](../verification.md) for the present implementation.
+
 Verified on 29 October 2026, Windows, Node.js 24.22.1 and pnpm 11.25.0.
 
-| Check | Result |
-| --- | --- |
-| Generated version information, formatting, TypeScript and ESLint | Passed |
-| Unit tests | 150 passed; zero failed/skipped |
-| Browser suites | All 11 passed in headless Microsoft Edge |
-| PostgreSQL live integration | Passed on disposable PostgreSQL 18.4; estimates, actual SELECT/INSERT, persistence, rollback, cancellation and catalog reads |
-| SQL Server live integration | All 7 checks passed on disposable SQL Server 2022, build 16.0.4275.2; includes blocked-INSERT cancellation and supported SQL authentication |
-| Oracle live integration | All 7 checks passed on disposable Oracle Free 23.26.3.0.0; includes privilege preflight, failed writes, cancellation and LOB cleanup |
-| VS Code host smoke test | Passed in an isolated downloaded VS Code 1.96.4, including new-connection username defaults for all three engines; no credentials saved |
-| Dependency audit | Zero known vulnerabilities in the refreshed full dependency tree |
+| Check                                                            | Result                                                                                                                                      |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Generated version information, formatting, TypeScript and ESLint | Passed                                                                                                                                      |
+| Unit tests                                                       | 150 passed; zero failed/skipped                                                                                                             |
+| Browser suites                                                   | All 11 passed in headless Microsoft Edge                                                                                                    |
+| PostgreSQL live integration                                      | Passed on disposable PostgreSQL 18.4; estimates, actual SELECT/INSERT, persistence, rollback, cancellation and catalog reads                |
+| SQL Server live integration                                      | All 7 checks passed on disposable SQL Server 2022, build 16.0.4275.2; includes blocked-INSERT cancellation and supported SQL authentication |
+| Oracle live integration                                          | All 7 checks passed on disposable Oracle Free 23.26.3.0.0; includes privilege preflight, failed writes, cancellation and LOB cleanup        |
+| VS Code host smoke test                                          | Passed in an isolated downloaded VS Code 1.96.4, including new-connection username defaults for all three engines; no credentials saved     |
+| Dependency audit                                                 | Zero known vulnerabilities in the refreshed full dependency tree                                                                            |
 
 The installed VS Code executable was blocked by an existing update mutex. The isolated 1.96.4 build completed the activation, command, sample-plan, SQL-editor and wizard tests successfully. Incidental VS Code/native-module and SQL Server IP/SNI deprecation warnings did not fail tests.
 

@@ -1,3 +1,5 @@
+import { verifyResultBrowsing } from "../helpers/resultBrowsing";
+import { verifyGeneralScripts } from "../helpers/generalScripts";
 import { verifyMetadata } from "../helpers/metadata";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -69,6 +71,32 @@ test(
         config.password!,
         (sql) => c.query(sql),
       ),
+    );
+    await verifyGeneralScripts(
+      {
+        id: "general-script",
+        name: "General scripts",
+        type: "postgresql",
+        host: config.host,
+        port: config.port,
+        database: config.database,
+        user: config.user,
+        ssl: "disable",
+      },
+      config.password!,
+    );
+    await verifyResultBrowsing(
+      {
+        id: "browse",
+        name: "browse",
+        type: "postgresql",
+        host: config.host,
+        port: config.port,
+        database: config.database,
+        user: config.user,
+        ssl: "disable",
+      },
+      config.password!,
     );
     const a = new PostgresAdapter();
     for (const sql of [

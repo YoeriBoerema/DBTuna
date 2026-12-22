@@ -24,13 +24,21 @@ Estimated collection issues `EXPLAIN PLAN` with a unique statement ID, reads str
 
 ## Actual execution
 
-The same **Run query and collect actual plan → Are you sure?** interaction, followed by a modal VS Code confirmation, applies to Oracle SELECT and INSERT. Cancellation uses the existing two-click control. Only a current host-bound live estimate authorizes execution; imported files do not.
+The plan viewer uses **Run query and collect actual plan → Are you sure?** for Oracle SELECT and INSERT. The editor’s **DBTuna: Run Query** command authorizes execution directly; neither path shows an additional host confirmation popup. Plan-viewer cancellation uses two clicks; Cancel query/Cancel batch in Query Results acts directly. Only a current host-bound live estimate authorizes execution; imported files do not.
 
-Before execution DBTuna checks cursor-view access and enables session row-source statistics. A unique per-run SQL comment distinguishes this run from other executions, while the preview retains the original query. SELECT rows are fetched to completion in bounded batches and discarded. The collector finds exactly one executed SQL_ID/child cursor for that tag, then reads that cursor's runtime plan. Ambiguous cursors, missing counters or evicted plans fail collection rather than display unrelated statistics.
+Before execution DBTuna checks cursor-view access and enables session row-source statistics. A unique per-run SQL comment distinguishes this run from other executions, while the preview retains the original query. SELECT rows are fetched to completion in bounded batches while a bounded preview is retained in Query Results. Ordinary editor scripts read bounded LOB contents for value inspection, then close resources; explicit plan-viewer profiling retains its existing LOB placeholders. The collector finds exactly one executed SQL_ID/child cursor for that tag, then reads that cursor's runtime plan. Ambiguous cursors, missing counters or evicted plans fail collection rather than display unrelated statistics.
 
 Successful INSERT commits only after the runtime plan has been collected and validated. Errors before commit trigger rollback attempts. An error during commit has an uncertain outcome: inspect the database before retrying. Cancellation does not guarantee reversal of autonomous trigger/function effects or a commit already in progress. No execution is retried automatically.
 
 The overall execution deadline is 30 seconds, including fetching and collection, with bounded cancellation/cleanup grace. Estimated collection has a 10-second overall deadline. Transport timeouts and driver cancellation are additional controls, not substitutes for that deadline.
+
+The editor Run Query command now executes up to 20 general SQL/PLSQL statements on one dedicated connection, including setup, DDL, CREATE OR REPLACE modules and anonymous blocks. End PL/SQL blocks and stored-program definitions with a standalone slash line; their internal semicolons are preserved. Ordinary SQL terminators are removed before submitting statements. SQL*Plus client commands and interactive bind-variable setup are not supported.
+
+Each returned result set receives its own native Result tab, including multiple implicit cursors returned by one DBMS_SQL.RETURN_RESULT block. Statements without datasets retain a completion/status tab. Ordinary script results retain bounded LOB contents for inspection; partial values are identified. With the collectLiveStatistics setting enabled (off by default), runtime plans are best effort from the exact tagged executed cursor, when diagnostic privileges and counters are available; absent plans do not fail successful SQL. User SQL is never replayed to collect a plan.
+
+Editor scripts use per-statement autocommit. Successful statements commit their pending DML, and Oracle DDL can commit implicitly; a later ROLLBACK cannot undo earlier autocommitted statements. Session objects/settings can carry across statements, but not across separate runs. Stop on the first failure or cancellation and retain completed results. Each driver call is bounded to approximately 30 seconds; the full script has a 20-statement overall deadline budget. Creating modules requires the corresponding database privileges, such as CREATE PROCEDURE in your own schema; DBTuna does not grant them. The plan viewer's inline run remains limited to its validated query-bound workflow.
+
+Compilation and execution failures show the original database driver message. For example, Oracle rejects CAST(... AS TEXT); use an Oracle datatype such as VARCHAR2(length) or compare compatible types directly.
 
 ## Permissions
 

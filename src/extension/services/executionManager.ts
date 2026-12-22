@@ -157,10 +157,22 @@ export class ExecutionManager {
     validate(actual);
     return actual;
   }
-  async run(planId: string, requestId: string, hostInitiated = false) {
-    if (this.seenRequests.has(requestId)) return;
+  async run(
+    planId: string,
+    requestId: string,
+    hostInitiated = false,
+    batch?: { batchId: string; statementIndex: number },
+  ): Promise<boolean> {
+    if (this.seenRequests.has(requestId)) return false;
     this.seenRequests.add(requestId);
     if (this.active) {
+      this.platform.results?.({
+        requestId,
+        planId,
+        ...batch,
+        status: "error",
+        error: "Another query execution is pending. Finish or cancel it first.",
+      });
       this.notify({
         type: "EXECUTION_RESULT",
         planId,
@@ -168,7 +180,7 @@ export class ExecutionManager {
         status: "error",
         error: "Another query execution is pending. Finish or cancel it first.",
       });
-      return;
+      return false;
     }
     const abort = new AbortController();
     this.active = { id: requestId, abort };
@@ -177,7 +189,13 @@ export class ExecutionManager {
     const notify = (change: ExecutionOutcome) => {
       this.notify({ type: "EXECUTION_RESULT", planId, requestId, ...change });
       if (change.status !== "complete")
-        this.platform.results?.({ requestId, connectionLabel, ...change });
+        this.platform.results?.({
+          requestId,
+          connectionLabel,
+          planId,
+          ...batch,
+          ...change,
+        });
     };
     try {
       this.requireTrust();
@@ -193,7 +211,7 @@ export class ExecutionManager {
         !(await this.platform.confirm({ profile: { ...profile }, ...query }))
       ) {
         notify({ status: "cancelled", error: "Execution was not approved." });
-        return;
+        return false;
       }
       // Revalidate the live binding before and after asynchronous credential retrieval.
       this.assertStillAuthorized(planId, binding, query, abort.signal);
@@ -228,10 +246,13 @@ export class ExecutionManager {
       this.platform.results?.({
         requestId,
         connectionLabel,
+        planId,
+        ...batch,
         status: "complete",
         elapsedMs,
         results: result.results ?? { sets: [] },
       });
+      return true;
     } catch (error) {
       notify({
         status: abort.signal.aborted ? "cancelled" : "error",
@@ -244,6 +265,7 @@ export class ExecutionManager {
             ? " Data may already have changed, even if the plan was not collected. Check the database before retrying."
             : ""),
       });
+      return false;
     } finally {
       if (this.active?.abort === abort) this.active = undefined;
     }

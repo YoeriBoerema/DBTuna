@@ -49,6 +49,10 @@ export async function withSqlServer<T>(
   const config = sqlServerConfig(p, password);
   config.options = { ...config.options, requestTimeout: timeoutMs };
   const connection = new Connection(config);
+  let currentResults: ResultCollector | undefined;
+  connection.on("infoMessage", (message) => {
+    if (message.message) currentResults?.message(message.message);
+  });
   const abort = () => connection.close();
   signal?.addEventListener("abort", abort, { once: true });
   try {
@@ -76,7 +80,11 @@ export async function withSqlServer<T>(
             new UserFacingError("SQL Server connection closed or cancelled."),
           );
         connection.once("end", end);
-        const request = new Request(sql, (error) => {
+        currentResults = options?.results;
+        const request = new Request(sql, (error, rowCount) => {
+          if (options?.results && rowCount !== undefined)
+            options.results.results.affectedRows = rowCount;
+          currentResults = undefined;
           connection.removeListener("end", end);
           if (error) reject(error);
           else resolve(rows);
@@ -90,7 +98,10 @@ export async function withSqlServer<T>(
             columns.length === 1 &&
             columns[0].colName === "Microsoft SQL Server 2005 XML Showplan";
           if (!planResult)
-            options?.results?.start(columns.map((column) => column.colName));
+            options?.results?.start(
+              columns.map((column) => column.colName),
+              columns.map((column) => column.type.name),
+            );
         });
         request.on("row", (columns) => {
           if (

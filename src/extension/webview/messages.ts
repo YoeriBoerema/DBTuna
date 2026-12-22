@@ -95,6 +95,7 @@ export type AiResult = {
   nodeId: string;
 } & AiOutcome;
 export type ExtensionToWebview =
+  | { type: "FOCUS_PLAN"; planId: string }
   | ExecutionResult
   | AiResult
   | { type: "PLAN_LOADED"; payload: QueryPlan }

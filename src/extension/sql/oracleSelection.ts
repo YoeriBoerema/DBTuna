@@ -60,7 +60,11 @@ export function maskOracle(sql: string): string {
   return chars.join("");
 }
 
-export function splitOracle(text: string, selection?: string): string[] {
+export function splitOracle(
+  text: string,
+  selection?: string,
+  script = false,
+): string[] {
   const sql = selection === undefined ? text : selection;
   if (Buffer.byteLength(sql) > SQL_LIMITS.bytes)
     throw new UserFacingError("Selected SQL exceeds 1 MiB.");
@@ -85,7 +89,7 @@ export function splitOracle(text: string, selection?: string): string[] {
       inspectedStart = start;
       const prefix = mask.slice(start).trimStart();
       // Subsequent queries cannot safely ignore a skipped session/schema change.
-      if (context.test(prefix)) {
+      if (!script && context.test(prefix)) {
         finish(sql.length);
         break;
       }

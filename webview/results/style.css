@@ -80,3 +80,161 @@ footer {
 section + section {
   margin-top: 8px;
 }
+
+[role="tablist"] {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin-bottom: 8px;
+}
+[role="tab"] {
+  white-space: nowrap;
+  background: var(--vscode-editorWidget-background);
+  color: inherit;
+}
+[role="tab"][aria-selected="true"] {
+  border-bottom: 2px solid var(--vscode-focusBorder);
+}
+.plan-link {
+  margin-bottom: 8px;
+}
+html,
+body,
+#root {
+  height: 100%;
+}
+main {
+  height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+.result-data {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.grid-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+input,
+textarea {
+  background: var(--vscode-input-background, #252c39);
+  color: var(--vscode-input-foreground, inherit);
+  border: 1px solid var(--vscode-input-border, #525866);
+  padding: 4px;
+  box-sizing: border-box;
+}
+.grid-tools input:not([type="checkbox"]) {
+  width: 190px;
+}
+.grid-tools label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.grid {
+  flex: 1;
+  min-height: 100px;
+  max-height: none;
+}
+table {
+  table-layout: fixed;
+}
+td,
+th {
+  box-sizing: border-box;
+  height: 28px;
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 8px;
+  line-height: 21px;
+}
+thead th {
+  position: sticky;
+  overflow: visible;
+  padding: 0;
+}
+.column-sort {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 0;
+  padding: 3px 8px;
+}
+.resize-handle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resize-handle:hover,
+.resize-handle:focus {
+  background: var(--vscode-focusBorder, #3794ff);
+}
+td.selected {
+  background: var(--vscode-editor-selectionBackground, #264f78);
+}
+.spacer {
+  padding: 0;
+  border: 0;
+  line-height: 0;
+}
+footer {
+  margin: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 24px;
+  flex-shrink: 0;
+}
+mark {
+  background: var(--vscode-editor-findMatchHighlightBackground, #633f08);
+  color: inherit;
+}
+.cell-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #0008;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cell-dialog {
+  background: var(--vscode-editor-background, #181c25);
+  padding: 12px;
+  border: 1px solid var(--vscode-focusBorder, #3794ff);
+  width: min(90vw, 1000px);
+  height: 80vh;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cell-dialog > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cell-dialog textarea {
+  flex: 1;
+  resize: none;
+  font: var(--vscode-editor-font-size, 13px)
+    var(--vscode-editor-font-family, monospace);
+  white-space: pre;
+}

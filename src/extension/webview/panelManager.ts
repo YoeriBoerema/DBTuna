@@ -12,6 +12,7 @@ import {
 } from "./messages";
 export class PanelManager implements vscode.Disposable {
   private panel?: vscode.WebviewPanel;
+  private focusedPlan?: string;
   private ready = false;
   private doomActive = false;
   private state?: ExtensionToWebview;
@@ -34,6 +35,7 @@ export class PanelManager implements vscode.Disposable {
     private context: vscode.ExtensionContext,
     private cancel: () => void = () => {},
     private assist: (message: WebviewToExtension) => void = () => {},
+    private inspection = false,
   ) {}
   open(viewColumn: vscode.ViewColumn = vscode.ViewColumn.Beside) {
     if (this.panel) {
@@ -88,6 +90,21 @@ export class PanelManager implements vscode.Disposable {
       restored.selections = selections;
     }
   }
+  resultSnapshot(planId: string, requestId: string): QueryPlan | undefined {
+    const execution = this.executions.get(planId)?.latest;
+    if (execution?.requestId === requestId && execution.status === "complete")
+      return execution.actualPlan;
+    const plan = this.findPlan(planId);
+    // Script collectors publish their optional actual/estimated plan directly
+    // in the current batch, with a unique plan ID for each statement.
+    if (!execution) return plan;
+  }
+  focusPlan(planId: string) {
+    if (!this.findPlan(planId)) return;
+    this.focusedPlan = planId;
+    this.panel?.reveal(undefined, false);
+    this.post({ type: "FOCUS_PLAN", planId });
+  }
   private replayExecutions() {
     for (const [planId, execution] of this.executions) {
       if (!this.findPlan(planId)) continue;
@@ -96,11 +113,23 @@ export class PanelManager implements vscode.Disposable {
         void this.panel?.webview.postMessage(execution.latest);
     }
     this.needsExecutionReplay = false;
+    if (this.focusedPlan)
+      this.post({ type: "FOCUS_PLAN", planId: this.focusedPlan });
   }
   private receiveMessage(panel: vscode.WebviewPanel, input: unknown) {
     const parsed = webviewMessageSchema.safeParse(input);
     if (!parsed.success) return;
     const message = parsed.data;
+    if (this.inspection && message.type !== "WEBVIEW_READY") {
+      if (
+        (message.type === "EXPORT_PLAN" || message.type === "EXPORT_ACTUAL") &&
+        this.plan
+      )
+        void this.exportInspection(this.plan).catch(() =>
+          vscode.window.showErrorMessage("DBTuna: Could not export this plan."),
+        );
+      return;
+    }
     if (this.doomActive) {
       if (message.type === "EXIT_DOOM") this.restorePlan(panel);
       return;
@@ -134,6 +163,17 @@ export class PanelManager implements vscode.Disposable {
         this.cancel();
         break;
     }
+  }
+  private async exportInspection(plan: QueryPlan) {
+    const uri = await vscode.window.showSaveDialog({
+      defaultUri: vscode.Uri.file("dbtuna-actual-plan.json"),
+      filters: { JSON: ["json"] },
+    });
+    if (uri)
+      await vscode.workspace.fs.writeFile(
+        uri,
+        Buffer.from(JSON.stringify(plan, null, 2)),
+      );
   }
   private restorePlan(panel: vscode.WebviewPanel) {
     this.doomActive = false;
@@ -236,12 +276,12 @@ export class PanelManager implements vscode.Disposable {
     this.state = message;
     this.post(message);
   }
-  show(plan: QueryPlan) {
+  show(plan: QueryPlan, viewColumn = vscode.ViewColumn.Beside) {
     this.executions.clear();
     this.needsExecutionReplay = false;
     this.batch = undefined;
     this.plan = snapshotPlan(plan);
-    this.open();
+    this.open(viewColumn);
     this.send({ type: "PLAN_LOADED", payload: this.plan });
   }
   showBatch(batch: PlanBatch) {

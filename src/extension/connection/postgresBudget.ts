@@ -55,7 +55,10 @@ export class PostgresResponseBudget extends Transform {
   }
 }
 
-export function protectPostgresResponses(client: Client): void {
+export function protectPostgresResponses(
+  client: Client,
+  limit = POSTGRES_WIRE_BYTES,
+): void {
   // pg 8's connection attaches its parser here for both plaintext and decrypted
   // TLS streams. Keep this narrow adapter covered by real-driver protocol tests.
   const connection = client.connection as typeof client.connection & {
@@ -63,7 +66,7 @@ export function protectPostgresResponses(client: Client): void {
   };
   const attach = connection.attachListeners.bind(connection);
   connection.attachListeners = (stream) => {
-    const budget = new PostgresResponseBudget();
+    const budget = new PostgresResponseBudget(limit);
     budget.on("error", (error) => stream.destroy(error));
     attach(budget);
     stream.pipe(budget);

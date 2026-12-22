@@ -56,7 +56,26 @@ exports.run = async () => {
       /^[a-zA-Z0-9_-]+$/.test(container.id),
     ),
   );
-  await vscode.commands.executeCommand("dbtuna.queryResults.focus");
+  assert.equal(ext.packageJSON.contributes.viewsContainers.panel.length, 20);
+  for (const slot of [1, 2, 3, 1, 2, 3]) {
+    await vscode.commands.executeCommand(
+      "setContext",
+      "dbtuna.result" + slot,
+      true,
+    );
+    await vscode.commands.executeCommand(
+      (slot === 1 ? "dbtuna.queryResults" : "dbtuna.queryResults" + slot) +
+        ".focus",
+    );
+    await vscode.commands.executeCommand(
+      "setContext",
+      "dbtuna.result" + slot,
+      false,
+    );
+  }
+  console.log(
+    "Separate native Result 1, Result 2 and Result 3 panel containers repeatedly closed and reopened successfully.",
+  );
   await vscode.commands.executeCommand("dbtuna.clearQueryResults");
   await vscode.commands.executeCommand("dbtuna.refreshExplorer");
   await vscode.commands.executeCommand("dbtuna.showExplorer");
@@ -193,6 +212,75 @@ exports.run = async () => {
     );
   } finally {
     manager.dispose();
+  }
+  const retainedModule = path.join(work, "retained-plan-smoke.cjs");
+  require("esbuild").buildSync({
+    stdin: {
+      contents:
+        'export { ResultPlanSnapshots } from "./src/extension/webview/resultPlanSnapshots"; export { PostgresAdapter } from "./packages/adapter-postgres/src/postgresAdapter";',
+      resolveDir: path.resolve(__dirname, "../.."),
+      loader: "ts",
+    },
+    outfile: retainedModule,
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    packages: "external",
+  });
+  const { ResultPlanSnapshots, PostgresAdapter } = require(retainedModule);
+  const snapshot = new PostgresAdapter().parse([
+    {
+      Plan: {
+        "Node Type": "Result",
+        "Total Cost": 1,
+        "Actual Rows": 7,
+        "Actual Loops": 1,
+      },
+    },
+  ]);
+  snapshot.application.planKind = "actual";
+  const retained = new ResultPlanSnapshots(
+    { extensionUri: ext.extensionUri },
+    () => snapshot,
+  );
+  const allTabs = () =>
+    vscode.window.tabGroups.all.flatMap((group) => group.tabs);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const originalCount = allTabs().length;
+  const groupsBefore = vscode.window.tabGroups.all.length;
+  const waitTabs = async (count) => {
+    for (let i = 0; i < 50 && allTabs().length - originalCount !== count; i++)
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(allTabs().length - originalCount, count);
+  };
+  try {
+    for (const id of ["first", "second"])
+      retained.capture({
+        requestId: id,
+        planId: id,
+        status: "complete",
+        elapsedMs: 1,
+        results: { sets: [] },
+      });
+    retained.open("first", "first");
+    await waitTabs(1);
+    const firstTab = vscode.window.tabGroups.activeTabGroup.activeTab;
+    await vscode.window.tabGroups.close(firstTab);
+    await waitTabs(0);
+    retained.open("first", "first");
+    await waitTabs(1);
+    retained.open("second", "second");
+    await waitTabs(2);
+    assert.equal(vscode.window.tabGroups.all.length, groupsBefore);
+    retained.forget("first");
+    await waitTabs(1);
+    retained.open("second", "second");
+    await waitTabs(1);
+    console.log(
+      "Retained plans reopen after close in the same editor group, and sibling viewers remain independent.",
+    );
+  } finally {
+    retained.dispose();
   }
   assert.equal(doc.languageId, "sql");
   console.log(

@@ -1,4 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { splitOtherScript, withOtherScript } from "./otherScriptSessions";
+import { withSqlServer } from "../connection/sqlServerClient";
+import { executeOtherScript } from "./otherScripts";
+import {
+  executeSqlServerScript,
+  splitSqlServerScript,
+} from "./sqlServerScripts";
+import { sameConnection, type Profile } from "../connection/profile";
+import type { QueryResultsEvent } from "../../../packages/plan-core/src/queryResults";
 import { UserFacingError } from "../../../packages/plan-core/src/errors";
 import * as vscode from "vscode";
 import type { ConnectionManager } from "../connection/connectionManager";
@@ -9,36 +17,106 @@ import { databaseConnector } from "../connectors/registry";
 import { safeErrorMessage } from "../../../packages/plan-core/src/errors";
 export class ExplainCoordinator {
   private activeBatch?: AbortController;
+  private activeRun?: AbortController;
+  private running = false;
   constructor(
     private connections: ConnectionManager,
     private panels: PanelManager,
     private execution: ExecutionManager,
     private cancelAll: () => void,
+    private results: (event: QueryResultsEvent) => void = () => {},
   ) {}
   cancel() {
     this.activeBatch?.abort();
+    this.activeRun?.abort();
   }
   async runQuery() {
-    const batch = await this.explain(true);
-    if (!batch || this.panels.batch?.id !== batch.id) return;
-    const item = batch.items.length === 1 ? batch.items[0] : undefined;
-    if (
-      item &&
-      (item.status === "error" ||
-        item.status === "skipped" ||
-        item.status === "cancelled")
-    )
-      throw new UserFacingError(item.error);
-
-    if (
-      batch.items.length !== 1 ||
-      batch.items[0].status !== "complete" ||
-      !batch.items[0].plan
-    )
+    if (this.running)
       throw new UserFacingError(
-        "Run Query requires one supported SELECT or INSERT. Select a single statement and try again.",
+        "A query batch is already running. Finish or cancel it first.",
       );
-    await this.execution.run(batch.items[0].plan.id, randomUUID(), true);
+    this.running = true;
+    try {
+      const profile = await this.connections.active?.();
+      if (profile) {
+        await this.runScript({ ...profile });
+        return;
+      }
+    } finally {
+      this.activeRun = undefined;
+      this.running = false;
+    }
+  }
+  private async runScript(profile: Profile) {
+    if (!vscode.workspace.isTrusted)
+      throw new UserFacingError("Trust this workspace to run SQL scripts.");
+    const editor = vscode.window.activeTextEditor;
+    if (!editor)
+      throw new UserFacingError("Open a SQL editor to run a script.");
+    const split =
+      profile.type === "sqlserver"
+        ? splitSqlServerScript
+        : (sql: string) => splitOtherScript(profile, sql);
+    const batches = split(
+      editor.document.getText(
+        editor.selection.isEmpty ? undefined : editor.selection,
+      ),
+    );
+    this.cancelAll();
+    const abort = new AbortController();
+    this.activeRun = abort;
+    const check = () => {
+      const current = this.connections
+        .profiles()
+        .find((item) => item.id === profile.id);
+      if (abort.signal.aborted) throw new UserFacingError("Script cancelled.");
+      if (
+        !vscode.workspace.isTrusted ||
+        !current ||
+        !sameConnection(profile, current)
+      )
+        throw new UserFacingError(
+          "Workspace trust or connection changed. Run the script again after checking the connection.",
+        );
+    };
+    check();
+    const password = await this.connections.password(profile);
+    check();
+    const options = {
+      liveStatistics: vscode.workspace
+        .getConfiguration("dbtuna", editor.document.uri)
+        .get<boolean>("collectLiveStatistics", false),
+    };
+    if (options.liveStatistics) await this.panels.openInBackground(editor);
+    const showPlans = (
+      batch: import("../../../packages/plan-core/src/batch").PlanBatch,
+    ) => {
+      if (options.liveStatistics) this.panels.showBatch(batch);
+    };
+    if (profile.type === "sqlserver")
+      await executeSqlServerScript(
+        profile,
+        password,
+        batches,
+        abort.signal,
+        this.results,
+        showPlans,
+        check,
+        withSqlServer,
+        options,
+      );
+    else
+      await executeOtherScript(
+        profile,
+        password,
+        batches,
+        abort.signal,
+        this.results,
+        showPlans,
+        check,
+        (p, pw, signal, action) =>
+          withOtherScript(p, pw, signal, action, options),
+      );
   }
   async explain(forExecution = false) {
     const { connections, panels, execution } = this;
@@ -62,10 +140,6 @@ export class ExplainCoordinator {
         ? undefined
         : editor.document.getText(editor.selection),
     );
-    if (forExecution && statements.length !== 1)
-      throw new UserFacingError(
-        "Select one statement to run and collect its results and actual plan.",
-      );
     const previous = panels.batch;
     cancel();
     this.activeBatch = undefined;

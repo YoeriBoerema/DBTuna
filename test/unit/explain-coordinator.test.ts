@@ -3,11 +3,8 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createRequire } from "node:module";
 import type { ExplainCoordinator } from "../../src/extension/services/explainCoordinator";
-import type { PlanBatch } from "../../packages/plan-core/src/batch";
-import { databaseError } from "../../src/extension/connection/databaseErrors";
-import { PostgresAdapter } from "../../packages/adapter-postgres/src/postgresAdapter";
-
-test("Run Query preserves controlled planning diagnostics instead of claiming SELECT is unsupported", async () => {
+import type { Profile } from "../../src/extension/connection/profile";
+test("ordinary execution is independent of estimates, samples statistics configuration, and respects cancellation/trust", async () => {
   const bundle = await build({
     entryPoints: ["src/extension/services/explainCoordinator.ts"],
     bundle: true,
@@ -15,65 +12,118 @@ test("Run Query preserves controlled planning diagnostics instead of claiming SE
     platform: "node",
     format: "cjs",
     packages: "external",
+    external: ["./sqlServerScripts", "./otherScriptSessions", "./otherScripts"],
   });
+  const profile: Profile = {
+    id: "p",
+    name: "test",
+    type: "sqlserver",
+    host: "localhost",
+    port: 1433,
+    database: "test",
+    user: "test",
+    ssl: "disable",
+  };
+  let statistics = false,
+    selected: Profile | undefined = profile,
+    trust = true,
+    changeTrust = false,
+    opens = 0,
+    pickers = 0;
+  let release: () => void = () => {};
+  let gate: Promise<void> | undefined;
+  const calls: unknown[][] = [];
+  const execute = async (...args: unknown[]) => {
+    calls.push(args);
+    (args[6] as () => void)();
+    await gate;
+    (args[6] as () => void)();
+  };
+  const stub = {
+    workspace: {
+      get isTrusted() {
+        return trust;
+      },
+      getConfiguration: () => ({ get: () => statistics }),
+    },
+    window: {
+      activeTextEditor: {
+        document: { getText: () => "CREATE FUNCTION body" },
+        selection: { isEmpty: true },
+      },
+    },
+  };
   const module = {
     exports: {} as { ExplainCoordinator: typeof ExplainCoordinator },
   };
   const require = createRequire(import.meta.url);
   new Function("require", "module", "exports", bundle.outputFiles[0].text)(
-    (id: string) => (id === "vscode" ? {} : require(id)),
+    (id: string) =>
+      id === "vscode"
+        ? stub
+        : id === "./sqlServerScripts"
+          ? {
+              splitSqlServerScript: (sql: string) => [sql],
+              executeSqlServerScript: execute,
+            }
+          : id === "./otherScriptSessions"
+            ? { splitOtherScript: () => [], withOtherScript: () => {} }
+            : id === "./otherScripts"
+              ? { executeOtherScript: execute }
+              : require(id),
     module,
     module.exports,
   );
-  const batch: PlanBatch = {
-    kind: "dbtuna-batch",
-    schemaVersion: "1.0",
-    id: "batch",
-    items: [],
-  };
-  const calls: unknown[][] = [];
-  type Arguments = ConstructorParameters<typeof ExplainCoordinator>;
+  type Args = ConstructorParameters<typeof ExplainCoordinator>;
   const coordinator = new module.exports.ExplainCoordinator(
-    {} as Arguments[0],
-    { batch } as Arguments[1],
     {
-      run: async (...args: unknown[]) => {
-        calls.push(args);
+      active: async () => {
+        pickers++;
+        return selected;
       },
-    } as unknown as Arguments[2],
+      profiles: () => [profile],
+      password: async () => {
+        if (changeTrust) trust = false;
+        return "secret";
+      },
+    } as unknown as Args[0],
+    {
+      openInBackground: async () => {
+        opens++;
+      },
+      showBatch: () => {},
+    } as unknown as Args[1],
+    {} as Args[2],
     () => {},
   );
-  coordinator.explain = async (forExecution) => {
-    assert.equal(forExecution, true);
-    return batch;
+  coordinator.explain = async () => {
+    throw Error("Ordinary runs must not require Explain");
   };
-  const error = databaseError({
-    errorNum: 902,
-    message: "ORA-00902: invalid datatype",
-  });
-  assert.equal(error.message, "ORA-00902: invalid datatype");
-  assert.ok(!error.message.includes("private"));
-  for (const status of ["error", "skipped", "cancelled"] as const) {
-    batch.items = [
-      {
-        index: 1,
-        sql: "SELECT CAST(1 AS text) FROM dual",
-        status,
-        error: error.message,
-      },
-    ];
-    await assert.rejects(coordinator.runQuery(), { message: error.message });
-  }
-  assert.equal(calls.length, 0);
-  const plan = new PostgresAdapter().parse([
-    { Plan: { "Node Type": "Result", "Total Cost": 1 } },
-  ]);
-  batch.items = [{ index: 1, sql: "SELECT 1", status: "complete", plan }];
   await coordinator.runQuery();
   assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], plan.id);
-  assert.equal(calls[0][2], true);
-  batch.items.push({ ...batch.items[0], index: 2 });
-  await assert.rejects(coordinator.runQuery(), /requires one supported/);
-  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0][8], { liveStatistics: false });
+  assert.equal(opens, 0);
+  statistics = true;
+  await coordinator.runQuery();
+  assert.deepEqual(calls[1][8], { liveStatistics: true });
+  assert.equal(opens, 1);
+  gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const running = coordinator.runQuery();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  await assert.rejects(coordinator.runQuery(), /already running/);
+  release();
+  await running;
+  gate = undefined;
+  changeTrust = true;
+  await assert.rejects(coordinator.runQuery(), /trust or connection changed/);
+  assert.equal(calls.length, 3);
+  changeTrust = false;
+  trust = true;
+  selected = undefined;
+  const before = pickers;
+  await coordinator.runQuery();
+  assert.equal(pickers, before + 1, "cancelling the picker must not reopen it");
+  assert.equal(calls.length, 3);
 });

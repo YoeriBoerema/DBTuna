@@ -1,3 +1,5 @@
+import { verifyResultBrowsing } from "../helpers/resultBrowsing";
+import { verifyGeneralScripts } from "../helpers/generalScripts";
 import { verifyMetadata } from "../helpers/metadata";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -42,6 +44,8 @@ test(
     connection.callTimeout = 10000;
     const table = "DBTUNA_" + randomBytes(6).toString("hex").toUpperCase();
     await verifyMetadata(profile, password, (sql) => connection.execute(sql));
+    await verifyGeneralScripts(profile, password);
+    await verifyResultBrowsing(profile, password);
     const adapter = new OracleAdapter();
     // The reported multi-join query is valid with Oracle text-cast types.
     // CTE fixtures keep this independent of user tables and sample deployments.

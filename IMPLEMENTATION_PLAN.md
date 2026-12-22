@@ -4,13 +4,18 @@ The source version is recorded in [build information](docs/build-info.md). Produ
 
 Implemented:
 
-- PostgreSQL and SQL Server estimated plans normalized into a shared validated graph.
+- Independent editor script execution with optional statistics, virtualized read-only grids, retained-data paging, range selection/copy, sorting/filtering/search, value inspection and CSV/JSON export.
+
+- PostgreSQL, SQL Server and Oracle estimated plans normalized into a shared validated graph.
 - Exact selection or whole-file planning, independent query sections, progress and cancellation.
 - Compact horizontal and card views, operator details and delayed cost tooltips.
 - Typed connections, secure credentials, offline imports and estimated-plan/batch exports.
-- Confirmed SELECT/INSERT actual runs with original-connection binding and explicit uncertainty after errors.
+- Explicit SELECT/INSERT actual runs with original-connection binding, inline plan-viewer confirmation, cancellation and uncertain-write guidance.
+- Sequential editor batches with per-statement results tabs and matching actual plans; stop on failure/cancellation while retaining completed results.
+- Local runtime/estimated-plan analysis, metadata browsing and table-relationship diagrams.
+- Explorer connection controls and VS Code commands for managed test databases, including sample seeding for fresh deployments.
 - Optional structured AI advice with API-key/model setup and no automatic SQL execution.
 - Modular connectors, host services, UI components/reducers, connection repository and shared limits.
 - A repeatable verification command with a shared browser harness.
 
-Remaining product scope includes additional database types, broader SQL syntax, a results grid, persistent actual-plan history, side-by-side comparison and optional heuristic diagnostics. Live SQL Server and OpenAI verification, connection-dialog walkthroughs and PostgreSQL 14-17 compatibility remain unverified in this environment. These are limitations, not committed delivery dates.
+Remaining product scope includes additional database types, broader SQL syntax, persistent database sessions/transaction controls, editable result grids, persistent actual-plan history and side-by-side comparison. Live PostgreSQL 18.4, SQL Server 2022 and Oracle Free 23.26.3 integration has passed. Live OpenAI requests, full connection-dialog walkthroughs, PostgreSQL 14-17 and Oracle 19c compatibility remain unverified in this environment. These are limitations, not committed delivery dates.

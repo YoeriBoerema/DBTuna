@@ -16,13 +16,14 @@ export async function withClient<T>(
   action: (c: Client) => Promise<T>,
   signal?: AbortSignal,
   timeoutMs: number = DATABASE_TIMEOUTS.postgresEstimateClientMs,
+  responseBytes?: number,
 ): Promise<T> {
   const client = new Client({
     ...config,
     connectionTimeoutMillis: DATABASE_TIMEOUTS.connectMs,
     query_timeout: timeoutMs,
   });
-  protectPostgresResponses(client);
+  protectPostgresResponses(client, responseBytes);
   let fail!: (error: Error) => void;
   const failed = new Promise<never>((_resolve, reject) => {
     fail = reject;

@@ -10,17 +10,17 @@ Inspect estimated plans, collect actual plans through an explicit Run action, an
 
 ## What you can do
 
-| Feature | Behavior |
-| --- | --- |
-| Estimated plans | Explain selected SQL, or the whole file when nothing is selected. |
-| Multiple queries | Inspect each returned statement in its own numbered section, with independent selection and errors. |
-| Query results | Run one selected SELECT/INSERT from the SQL editor, see its actual plan and inspect a bounded dataset in the bottom Query Results tab. Plan-viewer runs also populate this tab. |
-| Actual plans | Run an eligible SELECT or INSERT explicitly, then switch between Estimated and Actual. |
-| Operator details | Inspect rows, costs, timings and native attributes. Cost tooltips appear after 0.5 seconds. |
-| Two graph views | Choose compact horizontal or top-down cards, with pan, zoom and operator navigation. |
-| Offline inspection | Import PostgreSQL JSON, SQL Server Showplan XML, Oracle native JSON/DBMS_XPLAN text or DBTuna JSON through the Command Palette. |
-| AI assistance | Supply an OpenAI API key and model, then explicitly request a score, short suggestions and proposed SQL. |
-| Database relationships | Open a database-wide diagram from its Explorer connection, with schema groups, column-level foreign keys, accessible line colors/patterns and independent rerouting. See [table relationships](docs/table-relationships.md). |
+| Feature                | Behavior                                                                                                                                                                                                                                             |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estimated plans        | Explain selected SQL, or the whole file when nothing is selected.                                                                                                                                                                                    |
+| Multiple queries       | Inspect each returned statement in its own numbered section, with independent selection and errors.                                                                                                                                                  |
+| Query results          | Run SQL/scripts independently of plan support, with native result-set tabs, a virtualized read-only grid, incremental retained-data loading, selection/copy, sort/filter/search, value inspection and CSV/JSON export. Live statistics are optional. |
+| Actual plans           | Run an eligible SELECT or INSERT explicitly, then switch between Estimated and Actual.                                                                                                                                                               |
+| Operator details       | Inspect rows, costs, timings and native attributes. Cost tooltips appear after 0.5 seconds.                                                                                                                                                          |
+| Two graph views        | Choose compact horizontal or top-down cards, with pan, zoom and operator navigation.                                                                                                                                                                 |
+| Offline inspection     | Import PostgreSQL JSON, SQL Server Showplan XML, Oracle native JSON/DBMS_XPLAN text or DBTuna JSON through the Command Palette.                                                                                                                      |
+| AI assistance          | Supply an OpenAI API key and model, then explicitly request a score, short suggestions and proposed SQL.                                                                                                                                             |
+| Database relationships | Open a database-wide diagram from its Explorer connection, with schema groups, column-level foreign keys, accessible line colors/patterns and independent rerouting. See [table relationships](docs/table-relationships.md).                         |
 
 **Explain Query collects estimates. Run query executes SQL. Successful INSERT runs commit changes.** See [actual execution](docs/getting-started.md#collect-an-actual-plan) before running writes.
 
@@ -32,19 +32,19 @@ Inspect estimated plans, collect actual plans through an explicit Run action, an
 4. For live plans, open a trusted workspace and run **DBTuna: Add Connection**.
 5. Select SQL in an editor, then run **DBTuna: Explain Query** from the Command Palette or editor context menu.
 
-The source version is in [generated build information](docs/build-info.md); the latest published release is **v0.8.4**. See [development and packaging](docs/development.md). VS Code 1.101 or later is required because the SQL Server driver needs the Node.js 22 extension host.
+The source version is in [generated build information](docs/build-info.md); published VSIX downloads are listed in [GitHub Releases](https://github.com/YoeriBoerema/DBTuna/releases). See [development and packaging](docs/development.md). VS Code 1.101 or later is required because the SQL Server driver needs the Node.js 22 extension host.
 
 Oracle Database is new in **0.7.0 - The Oracle Has Arrived!** It supports estimated plans, confirmed actual SELECT/INSERT, query batches, local analysis, AI assistance and plan imports. See the [Oracle guide](docs/oracle-support.md) for service-name setup, permissions and testing limits.
 
 ## Database support
 
-| | PostgreSQL | SQL Server | Oracle Database |
-| --- | --- | --- | --- |
-| Estimated plan format | EXPLAIN JSON | SHOWPLAN_XML | EXPLAIN PLAN / structured PLAN_TABLE rows |
-| Actual plan collection | EXPLAIN ANALYZE with buffers | STATISTICS XML | Instrumented, uniquely tagged SQL_ID/child cursor |
-| Query grouping | Semicolon-delimited statements | Semicolon queries and GO batches | Oracle semicolons, quoting and SQL*Plus slash boundaries |
-| Authentication | Username/password | SQL authentication or explicit NTLM credentials | Thin username/password, service/PDB, optional TCPS |
-| Verification | Live PostgreSQL 18.4 integration | Live disposable SQL Server 2022 integration; other configurations remain opt-in | Fixtures, collector and browser checks; live tests opt-in |
+|                        | PostgreSQL                       | SQL Server                                                                      | Oracle Database                                           |
+| ---------------------- | -------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Estimated plan format  | EXPLAIN JSON                     | SHOWPLAN_XML                                                                    | EXPLAIN PLAN / structured PLAN_TABLE rows                 |
+| Actual plan collection | EXPLAIN ANALYZE with buffers     | STATISTICS XML                                                                  | Instrumented, uniquely tagged SQL_ID/child cursor         |
+| Query grouping         | Semicolon-delimited statements   | Semicolon queries and GO batches                                                | Oracle semicolons, quoting and SQL*Plus slash boundaries  |
+| Authentication         | Username/password                | SQL authentication or explicit NTLM credentials                                 | Thin username/password, service/PDB, optional TCPS        |
+| Verification           | Live PostgreSQL 18.4 integration | Live disposable SQL Server 2022 integration; other configurations remain opt-in | Fixtures, collector and browser checks; live tests opt-in |
 
 Common SELECT and INSERT forms are supported. Supported syntax differs by engine; UPDATE, DELETE, DDL and dynamic execution are outside the current scope. Read the [Oracle](docs/oracle-support.md), [PostgreSQL](docs/postgres-support.md) and [SQL Server](docs/sqlserver-support.md) guides for exact boundaries.
 
@@ -88,3 +88,5 @@ Right-click a saved connection to **Make Active**, **Modify Connection**, **Test
 Folders load on demand and cache results in memory until refresh, connection changes or extension restart. Browsing reads database catalogs only and requires a trusted workspace. Database permissions limit what is visible; an empty folder does not prove an object is absent. Connections remain scoped to their configured database or Oracle service/PDB.
 
 This first version focuses on ordinary tables. Views, partition details, synonyms and other specialized objects are outside its scope. Native types and definitions remain engine-specific text; this is a browsing model, not a schema migration or type-conversion system. Oracle column defaults and function-based index expressions are not expanded. A folder containing more than 2,000 entries reports a limit rather than silently showing a partial result. SQL Server metadata browsing uses STRING_AGG and requires SQL Server 2017 or later.
+
+SQL Server **Run Query** also executes general scripts (including function/procedure definitions, DDL and setup), preserves GO batches on one connection, and collects execution plans when available. Missing plans do not fail successful batches. See [SQL Server script execution](docs/sqlserver-support.md#run-query-general-scripts). Oracle also supports SQL/PLSQL scripts with slash delimiters and implicit result cursors. PostgreSQL switches to a shared-session script path for setup, definitions and general SQL, while supported query-only runs retain actual plans. PostgreSQL general-script plans are optional estimates; Oracle plans are optional runtime diagnostics.
