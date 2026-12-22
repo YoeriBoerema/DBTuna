@@ -269,3 +269,18 @@ mark {
   padding: 3px 2px;
   margin-right: 6px;
 }
+
+.export-control,
+.export-options {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.export-options {
+  border-left: 1px solid var(--vscode-panel-border);
+  padding-left: 4px;
+}
+.export-options > span {
+  color: var(--vscode-descriptionForeground);
+  padding: 0 2px;
+}

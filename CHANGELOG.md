@@ -2,6 +2,12 @@
 
 Published downloads are available in [GitHub Releases](https://github.com/YoeriBoerema/DBTuna/releases). Version numbers in the source can be ahead of published VSIX files.
 
+## 0.10.2
+
+[Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.10.2)
+
+- Consolidate CSV exports under one Export.. control with inline All/Selection and CSV choices. Disable Selection when unavailable; support Escape, outside-click dismissal and changing scope without exporting.
+
 ## 0.10.1
 
 [Release and VSIX](https://github.com/YoeriBoerema/DBTuna/releases/tag/v0.10.1)

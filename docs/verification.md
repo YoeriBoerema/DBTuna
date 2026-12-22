@@ -2,6 +2,10 @@
 
 [Documentation](README.md) · [Development](development.md)
 
+## 0.10.2 inline export verification
+
+The full release verification passed formatting, TypeScript, lint, all 200 unit tests, all 12 browser suites and isolated VS Code 1.101.0 activation/reopen checks. Result-grid checks exercised All and Selection exports through the inline CSV chooser, selection availability, changing scope without exporting, and Escape dismissal. The pnpm audit reported zero known vulnerabilities at verification time. Database execution paths are unchanged and live database suites were not rerun for this UI patch.
+
 ## 0.10.1 selection/toolbar verification
 
 The release checks passed formatting, TypeScript, lint, all 200 unit tests, all 12 browser suites and isolated VS Code 1.101.0 activation/reopen checks. Selection contrast checks covered light, dark and forced-color modes. Grid browser checks exercised header-only copying/export, extending selections into filtered/sorted data, and existing paging, selection, inspection and export controls. Host tests verified header-only CSV, selected row/column order, omitted headers and rejection of invalid or duplicate export indices. The pnpm audit reported zero known vulnerabilities at verification time.

@@ -44,6 +44,30 @@ export function ResultGrid({
     resize = useRef<{ column: number; x: number; width: number } | undefined>(
       undefined,
     );
+  const [exportStep, setExportStep] = useState<"scope" | "format">();
+  const [exportScope, setExportScope] = useState<"all" | "selection">("all");
+  const exportControl = useRef<HTMLDivElement>(null);
+  const exportButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (exportStep)
+      exportControl.current
+        ?.querySelector<HTMLButtonElement>(
+          "[data-export-choice]:not(:disabled)",
+        )
+        ?.focus();
+  }, [exportStep]);
+  useEffect(() => {
+    if (!exportStep) return;
+    const dismiss = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !exportControl.current?.contains(event.target)
+      )
+        setExportStep(undefined);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [exportStep]);
   const firstFetch = useRef(true);
   const query = useRef({ filter, sort });
   query.current = { filter, sort };
@@ -276,9 +300,6 @@ export function ResultGrid({
         <button disabled={!selection || !set.dataId} onClick={copy}>
           Copy selection
         </button>
-        <button disabled={!selection || !set.dataId} onClick={exportSelection}>
-          Export selection CSV
-        </button>
         <label>
           <input
             type="checkbox"
@@ -287,21 +308,95 @@ export function ResultGrid({
           />
           Headers
         </label>
-        <button
-          disabled={!set.dataId}
-          onClick={() =>
-            post({
-              type: "EXPORT",
-              requestId: event.requestId,
-              format: "csv",
-              filter,
-              column: sort?.column,
-              descending: sort?.descending ?? false,
-            })
-          }
+        <div
+          className="export-control"
+          ref={exportControl}
+          onBlur={(e) => {
+            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget))
+              setExportStep(undefined);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setExportStep(undefined);
+              exportButton.current?.focus();
+            }
+          }}
         >
-          Export CSV
-        </button>
+          <button
+            ref={exportButton}
+            disabled={!set.dataId}
+            aria-expanded={!!exportStep}
+            onClick={() => setExportStep((old) => (old ? undefined : "scope"))}
+          >
+            Export..
+          </button>
+          {exportStep === "scope" && (
+            <div
+              className="export-options"
+              role="group"
+              aria-label="Export scope"
+            >
+              <button
+                data-export-choice
+                onClick={() => {
+                  setExportScope("all");
+                  setExportStep("format");
+                }}
+              >
+                All
+              </button>
+              <button
+                data-export-choice
+                disabled={!selection || loading}
+                onClick={() => {
+                  setExportScope("selection");
+                  setExportStep("format");
+                }}
+              >
+                Selection
+              </button>
+            </div>
+          )}
+          {exportStep === "format" && (
+            <div
+              className="export-options"
+              role="group"
+              aria-label="Export format"
+            >
+              <button
+                aria-label="Change export scope"
+                title="Change export scope"
+                onClick={() => setExportStep("scope")}
+              >
+                ←
+              </button>
+              <span>{exportScope === "all" ? "All" : "Selection"}</span>
+              <button
+                data-export-choice
+                disabled={
+                  exportScope === "selection" && (!selection || loading)
+                }
+                onClick={() => {
+                  if (exportScope === "selection") exportSelection();
+                  else
+                    post({
+                      type: "EXPORT",
+                      requestId: event.requestId,
+                      format: "csv",
+                      filter,
+                      column: sort?.column,
+                      descending: sort?.descending ?? false,
+                    });
+                  setExportStep(undefined);
+                  exportButton.current?.focus();
+                }}
+              >
+                CSV
+              </button>
+            </div>
+          )}
+        </div>
         {trailingActions}
       </div>
       {error && <p role="alert">{error}</p>}

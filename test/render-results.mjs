@@ -278,6 +278,41 @@ try {
     (await page.locator("tbody tr").count()) < 50,
     "grid must virtualize loaded rows",
   );
+  const beforeExport = await page.evaluate(
+    () =>
+      window.__messages.filter((message) => message.type === "EXPORT").length,
+  );
+  await page.getByRole("button", { name: "Export..", exact: true }).click();
+  assert.ok(
+    await page
+      .getByRole("button", { name: "Selection", exact: true })
+      .isDisabled(),
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "CSV", exact: true }).count(),
+    0,
+  );
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "CSV", exact: true }).waitFor();
+  assert.equal(
+    await page.evaluate(
+      () =>
+        window.__messages.filter((message) => message.type === "EXPORT").length,
+    ),
+    beforeExport,
+    "scope selection must not export before choosing a format",
+  );
+  await page
+    .getByRole("button", { name: "Change export scope", exact: true })
+    .click();
+  await page.getByRole("button", { name: "All", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page
+      .getByRole("group", { name: "Export scope", exact: true })
+      .count(),
+    0,
+  );
   await page.getByRole("button", { name: "Sort by id", exact: true }).click();
   await page.getByRole("button", { name: "Sort by id", exact: true }).click();
   await page.getByRole("cell", { name: "4999", exact: true }).waitFor();
@@ -307,9 +342,9 @@ try {
       ),
     ),
   );
-  await page
-    .getByRole("button", { name: "Export selection CSV", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Export..", exact: true }).click();
+  await page.getByRole("button", { name: "Selection", exact: true }).click();
+  await page.getByRole("button", { name: "CSV", exact: true }).click();
   assert.ok(
     await page.evaluate(() =>
       window.__messages.some(
@@ -327,9 +362,9 @@ try {
     .locator("td")
     .nth(1)
     .click({ modifiers: ["Shift"] });
-  await page
-    .getByRole("button", { name: "Export selection CSV", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Export..", exact: true }).click();
+  await page.getByRole("button", { name: "Selection", exact: true }).click();
+  await page.getByRole("button", { name: "CSV", exact: true }).click();
   assert.ok(
     await page.evaluate(() =>
       window.__messages.some(
@@ -374,7 +409,9 @@ try {
   await page.getByRole("separator", { name: "Resize id", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   assert.ok((await header.boundingBox()).width > oldWidth);
-  await page.getByRole("button", { name: "Export CSV", exact: true }).click();
+  await page.getByRole("button", { name: "Export..", exact: true }).click();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: "CSV", exact: true }).click();
 
   assert.ok(
     await page.evaluate(() =>
